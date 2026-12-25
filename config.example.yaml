@@ -16,8 +16,9 @@ target_pages: 1
 #   "us" = US resume style (no photo, no sensitive personal data, 1 page)
 region: eu
 
-# GitHub: the token does NOT go here. Use the GITHUB_TOKEN environment variable if you
-# want to raise the API limit (optional; without a token it works at 60 req/h).
+# GitHub: the token does NOT go here. Use the GITHUB_TOKEN environment variable to
+# include your private repos and raise the API limit (optional; without it, public repos only
+# and 60 req/h). See README.md.
 github:
-  top_repos: 10        # number of featured repos to include in the ingestion
+  top_repos: 10        # repos ingested with README and languages (most recently pushed first)
   include_forks: false

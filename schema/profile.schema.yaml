@@ -8,6 +8,16 @@
 # carries its provenance in `source` so it is traceable. Nothing that is not in this
 # file may be asserted in a CV.
 #
+# PROVENANCE: `source` lists one or more references to the raw/ files the fact was taken from,
+# as "<file>@<hash8>#<section>", e.g. "github.md@1a2b3c4d#repo-my-tool". hash8 is the start of
+# `content_sha256` in the file header; if the file was ingested again and changed, that version
+# is raw/archive/<file stem>.<hash8>.md. Use "user" for facts the user stated directly.
+#
+# CONFIDENCE: "low" marks a fact whose origin could not be identified (nothing like "course at
+# X" or "worked at Y" around it). It weighs less than the others and the user must be told.
+# Facts from additional_info.md are the user's own statements: always "normal".
+# Assigned when the profile is built (Phase 3).
+#
 # This is NOT a formal JSON Schema; it is a commented template describing the shape.
 # lib/profile.py will validate the essentials (required fields and types) in later phases.
 # ─────────────────────────────────────────────────────────────────────────────
@@ -36,7 +46,8 @@ experience:
     highlights:            # achievements/responsibilities, ideally quantified (STAR)
       - ""
     tech: []               # technologies used in this role
-    source: ""             # data provenance: "cv" | "linkedin" | "github" | "web"
+    source: []             # provenance references, see above
+    confidence: normal     # "normal" | "low", see above
 
 # Academic education.
 education:
@@ -46,13 +57,15 @@ education:
     start: ""
     end: ""
     details: []
-    source: ""
+    source: []
+    confidence: normal
 
 # Skills grouped by category.
 skills:
   - category: ""           # "Languages", "Frameworks", "Cloud/DevOps", "Technical languages"...
     items: []              # ["Python", "Go", ...]
-    source: ""
+    source: []
+    confidence: normal
 
 # Personal / featured projects (many will come from GitHub).
 projects:
@@ -61,17 +74,20 @@ projects:
     url: ""
     tech: []
     highlights: []
-    source: ""
+    source: []
+    confidence: normal
 
 # Certifications.
 certifications:
   - name: ""
     issuer: ""
     year: ""
-    source: ""
+    source: []
+    confidence: normal
 
 # (Human) languages and level.
 languages:
   - language: ""           # "Spanish", "English"...
     level: ""              # "native", "C1", "B2"...
-    source: ""
+    source: []
+    confidence: normal

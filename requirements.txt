@@ -1,20 +1,15 @@
-# cv-claude-optimizer — dependencias de los scripts deterministas
-#
-# Ya presentes en el sistema (verificado): weasyprint, python-docx, PyYAML,
-# requests, beautifulsoup4, jinja2, markdown. Se listan igualmente para fijar
-# el entorno en un venv limpio.
+# cv-claude-optimizer — dependencies of the deterministic scripts
 
-# Ingesta
-requests>=2.31          # API de GitHub
-pdfplumber>=0.11        # parseo de PDF (CV antiguo / export de LinkedIn)
-python-docx>=1.1        # parseo y generación de DOCX
-trafilatura>=1.8        # extracción de contenido de portfolios/webs
-beautifulsoup4>=4.12    # apoyo a la extracción web
+# Ingestion
+requests>=2.31          # GitHub API; its urllib3/certifi/idna are used by ingest_web
+pdfplumber>=0.11        # PDF text with positions (old CV / LinkedIn profile PDF)
+python-docx>=1.1        # DOCX parsing and generation
+beautifulsoup4>=4.12    # visible text of portfolio pages
 
-# Modelo de datos / plantillas
-PyYAML>=6.0             # profile.yaml / offer.yaml / config
-jinja2>=3.1            # plantillas HTML para el render
-markdown>=3.5           # cv.md -> HTML intermedio
+# Data model / templates
+PyYAML>=6.0             # raw/ headers, profile.yaml, offer.yaml, config
+jinja2>=3.1             # HTML templates for rendering
+markdown>=3.5           # cv.md -> intermediate HTML
 
-# Render de salida
+# Output rendering
 weasyprint>=60          # HTML -> PDF (ATS-friendly)
