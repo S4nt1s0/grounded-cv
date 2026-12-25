@@ -1,0 +1,34 @@
+# ─── Datos del candidato / PII (nunca se versionan) ───────────────────────────
+candidates/
+applications/
+inputs/
+# texto crudo extraído de cualquier fuente, en cualquier ubicación
+**/raw/
+
+# ─── CV reales y archivos generados sueltos en la raíz ────────────────────────
+# (examples/ y templates/ NO se ven afectados: solo se ignora la raíz del repo)
+/*.pdf
+/*.docx
+/*.doc
+
+# ─── Secretos / configuración local ──────────────────────────────────────────
+# (los comentarios van en su propia línea: .gitignore no admite comentarios inline)
+.env
+.env.*
+*.key
+*.pem
+# el config personal; se versiona config.example.yaml
+config.yaml
+config.local.yaml
+
+# ─── Entorno Python ───────────────────────────────────────────────────────────
+.venv/
+venv/
+__pycache__/
+*.pyc
+*.pyo
+.pytest_cache/
+
+# ─── SO / editor ──────────────────────────────────────────────────────────────
+.DS_Store
+*.swp

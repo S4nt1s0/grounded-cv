@@ -1,0 +1,40 @@
+# ─────────────────────────────────────────────────────────────────────────────
+# offer.schema.yaml — shape of the parsed offer (applications/<company-role>/offer.yaml)
+#
+# Claude produces it from the offer text/URL pasted by the user. It feeds both the fit
+# analysis (cv-analyze) and the generation (cv-optimize).
+# ─────────────────────────────────────────────────────────────────────────────
+
+# Role metadata.
+role: ""                   # job title
+company: ""
+sector: ""                 # e.g. "fintech", "cybersecurity", "ecommerce"
+seniority: ""              # "junior" | "mid" | "senior" | "lead" | ...
+location: ""
+remote: ""                 # "on-site" | "hybrid" | "remote"
+lang: ""                   # detected offer language: "es" | "en"
+source_url: ""             # offer URL if provided
+
+# Must-have requirements (knock-out if missing). They weigh more in the score.
+must_have:
+  - skill: ""
+    detail: ""             # e.g. "3+ years", "in production"
+
+# Nice-to-have requirements (additive, not blocking).
+nice_to_have:
+  - skill: ""
+    detail: ""
+
+# ATS keywords (technologies, tools, methodologies quoted literally from the offer).
+keywords: []
+
+# Main responsibilities of the role (to focus CV achievements and interview prep).
+responsibilities:
+  - ""
+
+# Years of experience requested (if stated).
+years_required: ""
+
+# Education/certs required or valued.
+education_required:
+  - ""

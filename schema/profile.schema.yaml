@@ -1,0 +1,77 @@
+# ─────────────────────────────────────────────────────────────────────────────
+# profile.schema.yaml — shape of the canonical profile (candidates/<id>/profile.yaml)
+#
+# This is the candidate's SINGLE source of truth. It is built ONCE by aggregating all
+# sources (old CV, LinkedIn, GitHub, websites) and the user reviews/corrects it.
+#
+# ANTI-HALLUCINATION RULE: CV generation may only use facts present here. Every fact
+# carries its provenance in `source` so it is traceable. Nothing that is not in this
+# file may be asserted in a CV.
+#
+# This is NOT a formal JSON Schema; it is a commented template describing the shape.
+# lib/profile.py will validate the essentials (required fields and types) in later phases.
+# ─────────────────────────────────────────────────────────────────────────────
+
+# Contact details (PII). Required: name, email.
+contact:
+  name: ""                 # required
+  headline: ""             # short professional tagline (e.g. "Senior Backend Engineer")
+  email: ""                # required
+  phone: ""
+  location: ""             # "City, Country"
+  links:                   # list of profiles/portfolios
+    - label: ""            # "GitHub", "LinkedIn", "Portfolio"...
+      url: ""
+
+# Neutral professional summary (not tailored to any offer). 2-4 sentences.
+summary: ""
+
+# Work experience. Reverse chronological order.
+experience:
+  - role: ""               # required
+    company: ""            # required
+    location: ""
+    start: ""              # "YYYY-MM"
+    end: ""                # "YYYY-MM" or "present"
+    highlights:            # achievements/responsibilities, ideally quantified (STAR)
+      - ""
+    tech: []               # technologies used in this role
+    source: ""             # data provenance: "cv" | "linkedin" | "github" | "web"
+
+# Academic education.
+education:
+  - degree: ""             # required
+    institution: ""        # required
+    location: ""
+    start: ""
+    end: ""
+    details: []
+    source: ""
+
+# Skills grouped by category.
+skills:
+  - category: ""           # "Languages", "Frameworks", "Cloud/DevOps", "Technical languages"...
+    items: []              # ["Python", "Go", ...]
+    source: ""
+
+# Personal / featured projects (many will come from GitHub).
+projects:
+  - name: ""               # required
+    description: ""
+    url: ""
+    tech: []
+    highlights: []
+    source: ""
+
+# Certifications.
+certifications:
+  - name: ""
+    issuer: ""
+    year: ""
+    source: ""
+
+# (Human) languages and level.
+languages:
+  - language: ""           # "Spanish", "English"...
+    level: ""              # "native", "C1", "B2"...
+    source: ""
