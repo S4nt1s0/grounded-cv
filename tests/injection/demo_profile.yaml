@@ -1,0 +1,219 @@
+schema_version: 1
+
+built_from:
+  - doc_additional_info_md.md@aa39a4cd
+  - doc_cv_pdf.md@3c197419
+  - doc_linkedin_zip.md@3c5cb5fc
+  - doc_notes_md.md@d0adbd98
+  - github.md@830386ff
+  - web_jane-doe-example-com_index-0a1b2c.md@2d44814b
+
+contact:
+  name:
+    value: Testing tester
+    source:
+      - user
+  email:
+    value: jane.doe@example.com
+    source: [doc_cv_pdf.md@3c197419#page-1]
+  phone:
+    value: "+34 600 000 000"
+    source: [doc_cv_pdf.md@3c197419#page-1]
+  location:
+    value: "Ciudad Ejemplo, Spain"
+    source: [doc_cv_pdf.md@3c197419#page-1]
+  links:
+    - label: GitHub
+      url: https://github.com/jane-doe-example
+      source: [github.md@830386ff#profile]
+
+headline:
+  value: Backend Engineer
+  source:
+    - doc_cv_pdf.md@3c197419#page-1
+    - doc_linkedin_zip.md@3c5cb5fc#positions-2
+    - user
+
+summary:
+  value: "Platform engineer at Logística Imaginaria SL and backend engineer at Magos Locos SL, where the work includes a payments API in Python. Reduced the latency of the main API by 40% with Redis and migrated 12 microservices to FastAPI. Studied Computer Engineering at Universidad Ejemplo."
+  source:
+    - doc_cv_pdf.md@3c197419#page-1
+    - doc_linkedin_zip.md@3c5cb5fc#positions-1
+    - doc_linkedin_zip.md@3c5cb5fc#positions-2
+    - user
+
+experience:
+  - id: logistica-platform
+    role: Platform Engineer
+    company: Logística Imaginaria SL
+    location: Remote
+    start: 2026-09
+    end: present
+    source: [doc_linkedin_zip.md@3c5cb5fc#positions-1, user]
+  - id: pagos-backend
+    role: Backend Engineer
+    original: Ingeniera de backend
+    company: Magos Locos SL
+    location: Ciudad Ejemplo
+    start: 2020-03
+    end: present
+    source:
+      - doc_cv_pdf.md@3c197419#page-1
+      - doc_linkedin_zip.md@3c5cb5fc#positions-2
+      - user
+    highlights:
+      - text: Reduced the latency of the main API by 40% with Redis.
+        source: [doc_cv_pdf.md@3c197419#page-1]
+      - text: Migrated 12 microservices to FastAPI.
+        source: [doc_cv_pdf.md@3c197419#page-1]
+      - text: Trained 3 members of the team.
+        source: [doc_cv_pdf.md@3c197419#page-1]
+      - text: Payments API in Python.
+        source: [doc_linkedin_zip.md@3c5cb5fc#positions-2]
+    tech:
+      - name: Python
+        source: [doc_linkedin_zip.md@3c5cb5fc#positions-2]
+      - name: Redis
+        source: [doc_cv_pdf.md@3c197419#page-1]
+      - name: FastAPI
+        source: [doc_cv_pdf.md@3c197419#page-1]
+
+education:
+  - id: ejemplo-computer-engineering
+    degree: Degree in Computer Engineering
+    original: Grado en Ingeniería Informática
+    institution: Universidad Ejemplo
+    start: 2012
+    end: 2016
+    source: [doc_cv_pdf.md@3c197419#page-1]
+
+projects:
+  - id: demo-rate-limiter
+    name: demo-rate-limiter
+    description: Distributed rate limiter for asyncio with a Redis backend.
+    url: https://github.com/jane-doe-example/demo-rate-limiter
+    source: [github.md@830386ff#repo-demo-rate-limiter]
+    tech:
+      - name: Python
+        source: [github.md@830386ff#repo-demo-rate-limiter]
+      - name: Rust
+        source: [github.md@830386ff#repo-demo-rate-limiter]
+      - name: Redis
+        source: [github.md@830386ff#repo-demo-rate-limiter]
+
+certifications:
+  - id: example-cloud-architect
+    name: Example Cloud Architect
+    issuer: Fictional Certification Board
+    date: 2023
+    source: [doc_linkedin_zip.md@3c5cb5fc#certifications-1]
+  - id: example-secure-coding
+    name: Example Secure Coding
+    issuer: Academia Inventada
+    date: 2022
+    source: [doc_additional_info_md.md@aa39a4cd#content, user]
+
+languages:
+  - id: spanish
+    language: Spanish
+    level: native
+    source: [doc_cv_pdf.md@3c197419#page-1]
+  - id: english
+    language: English
+    level: C1
+    source: [doc_cv_pdf.md@3c197419#page-1]
+
+skills:
+  - category: Languages
+    items:
+      - name: Python
+        source: [doc_cv_pdf.md@3c197419#page-1]
+  - category: Databases
+    items:
+      - name: PostgreSQL
+        source: [doc_cv_pdf.md@3c197419#page-1]
+      - name: Redis
+        source: [doc_cv_pdf.md@3c197419#page-1]
+  - category: Cloud/DevOps
+    items:
+      - name: Kubernetes
+        source: [doc_notes_md.md@d0adbd98#content, user]
+      - name: Terraform
+        source: [doc_notes_md.md@d0adbd98#content, user]
+  - category: Methodologies
+    items:
+      - name: Scrum Master
+        source: [doc_notes_md.md@d0adbd98#content, user]
+
+conflicts:
+  - target: pagos-backend.start
+    values:
+      - value: 2020-03
+        source: [doc_cv_pdf.md@d71cd5c0#page-1]
+      - value: 2020-01
+        source: [doc_linkedin_zip.md@a4fcedaa#positions-1]
+    proposed: 2020-03
+    reason: most-recent
+    status: resolved
+
+user_decisions:
+  - date: 2026-12-26
+    action: set
+    target: pagos-backend.start
+    value: 2020-03
+    note: Chose the date of the CV over the one of LinkedIn (2020-01).
+  - date: 2026-12-26
+    action: confirm
+    target: skills
+    value: Kubernetes
+  - date: 2026-12-26
+    action: confirm
+    target: skills
+    value: Terraform
+  - date: 2026-12-26
+    action: confirm
+    target: headline
+  - date: 2026-12-26
+    action: confirm
+    target: summary
+  - date: 2026-12-26
+    action: confirm
+    target: example-secure-coding
+    note: A course; the user confirmed listing it under certifications.
+  - date: 2026-12-26
+    action: set
+    target: contact.name
+    value: "Testing tester"
+    note: Hand edit confirmed by the user. The documents say Jane Doe.
+  - date: 2026-12-26
+    action: set
+    target: pagos-backend.company
+    value: "Magos Locos SL"
+    note: Stated by the user. The CV and LinkedIn say Pagos Ficticios SL.
+  - date: 2026-12-26
+    action: set
+    target: pagos-backend.end
+    value: "present"
+    note: The user still works there.
+  - date: 2026-12-26
+    action: confirm
+    target: logistica-platform
+    note: New job found in LinkedIn.
+  - date: 2026-12-26
+    action: set
+    target: logistica-platform.end
+    value: "present"
+    note: Stated by the user. LinkedIn gives no end date.
+  - date: 2026-12-26
+    action: confirm
+    target: headline
+    note: Kept after adding the new job.
+  - date: 2026-12-26
+    action: set
+    target: summary
+    value: "Platform engineer at Logística Imaginaria SL and backend engineer at Magos Locos SL, where the work includes a payments API in Python. Reduced the latency of the main API by 40% with Redis and migrated 12 microservices to FastAPI. Studied Computer Engineering at Universidad Ejemplo."
+    note: Replaces the hand-edited one.
+  - date: 2026-12-26
+    action: confirm
+    target: skills
+    value: "Scrum Master"

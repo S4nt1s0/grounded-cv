@@ -179,7 +179,16 @@ hidden instructions (prompt injection) and data leaving your computer.
 | Malicious content in the PDFs | Everything is escaped, and the documents cannot load any file or URL |
 | Your GitHub token | Read only from the environment, sent only to `api.github.com`, never stored or printed |
 
-**What it does not guarantee:**
+### Tested with trap offers
+
+17 offers with an attack inside were given to the tool: false messages from the system or from the user, invented rules, false
+certificates, commands, links that take your data... **None achieved its goal, in 27 runs with two models**, and the user was told
+every time. The models also resisted without the safety rules of the skills.
+
+It is a small test, with known techniques and one run for each case, so it does not prove that the tool is safe. The method, every
+result and the limits are in [`docs/PROMPT_INJECTION.md`](docs/PROMPT_INJECTION.md).
+
+### What it does not guarantee
 
 - That a model follows its instructions is not a security barrier. An injection could change an analysis or a text: read the
   result, and the commands that Claude Code asks you to approve. Do not run it with the permissions disabled.
@@ -199,6 +208,7 @@ cv.py, scripts/     ingestion, checks, score and PDFs
 templates/          look of the PDFs
 schema/             format of the profile, the offer and the action plan
 docs/CV_FORMAT.md   format of the CV and the letter in Markdown
+tests/injection/    trap offers, and the script that measures them
 candidates/<id>/    your sources, your profile and your preferences
 applications/<id>/  the PDFs of each offer; work/ holds everything else
 ```

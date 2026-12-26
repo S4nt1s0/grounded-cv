@@ -34,6 +34,7 @@ python cv.py render-pdf examples/cv.example.md [--out FILE.pdf]
 python cv.py ats-check --application ID [--text]
 python cv.py report-pdf --application ID
 python cv.py versions --application ID --document cv|cv_ats|cover_letter [--save | --restore N]
+python -m tests.injection.run --out DIR [--traps IDS] [--summary]   # real sessions: uses up the plan
 python -m tests.demo_raw [--changed]         # fictitious candidates/demo/raw/, to try /cv-profile
 ```
 
@@ -108,6 +109,8 @@ fonts-liberation`.
 - `scripts/versions.py`: numbered copies of a document before each change. Never replaces or deletes one.
 - `scripts/action_plan.py`: checks the plan, and calculates costs and effect with the rubric of `fit_score.py`.
 - `scripts/report.py` + `templates/report.{html,css}`: join the reports, without rewriting them, in a PDF.
+- `tests/injection/`: trap offers (`traps.py`), clean sessions that read them (`run.py`) and the script that decides the result
+  (`judge.py`). Results and limits in `docs/PROMPT_INJECTION.md`. `run.py` uses up the plan of the user: ask before running it.
 - `scripts/lib/mdparse.py`: strict parser of `cv.md` and `cover_letter.md` (format in
   `docs/CV_FORMAT.md`). Returns ordered blocks with their final text, or every error with its line.
 - `scripts/render_pdf.py` + `templates/cv_ats.{html,css}`: draw those blocks as a PDF.
