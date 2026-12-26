@@ -9,6 +9,7 @@ from __future__ import annotations
 import re
 import string
 import unicodedata
+from collections.abc import Iterator
 from dataclasses import dataclass, field
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -51,9 +52,11 @@ ENTRY_KEYS = {
 }
 PRESENT = {"en": "Present", "es": "Actualidad"}
 
+# Also used by profile.py, so that both files accept the same dates, emails and URLs.
+DATE_RE = re.compile(r"([0-9]{4})(?:-(0[1-9]|1[0-2]))?")
+EMAIL_RE = re.compile(r"[^\s@<>|]+@[^\s@<>|]+\.[^\s@<>|]+")
+
 _HEADING_RE = re.compile(r"(#{1,6})[ \t]+(.+)")
-_DATE_RE = re.compile(r"([0-9]{4})(?:-(0[1-9]|1[0-2]))?")
-_EMAIL_RE = re.compile(r"[^\s@<>|]+@[^\s@<>|]+\.[^\s@<>|]+")
 _LINK_TEXT_RE = re.compile(r"\[((?:\\.|[^\[\]\\])*)\]\(", re.DOTALL)
 _LINK_URL_RE = re.compile(r"([^\s()]*)\)")
 _UNDERSCORE_EMPHASIS_RE = re.compile(r"(?<!\w)(_{1,3})(?=[^\s_]).*?(?<=[^\s_])\1(?!\w)", re.DOTALL)
@@ -133,24 +136,41 @@ def parse(text: str) -> CvDocument:
 # ── Helpers ──────────────────────────────────────────────────────────────────
 
 
-def _hidden_character(text: str) -> str | None:
+def hidden_character(text: str) -> str | None:
     for ch in text:
         if ch in "\f\u2028\u2029" or io.clean_text(ch)[1]:
             return f"U+{ord(ch):04X}"
     return None
 
 
-def _url_problem(url: str, schemes: tuple[str, ...]) -> str | None:
+def url_problem(url: str, schemes: tuple[str, ...]) -> str | None:
     try:
         parts = urlsplit(url)
         valid = parts.scheme in schemes and bool(
-            _EMAIL_RE.fullmatch(parts.path) if parts.scheme == "mailto" else parts.hostname
+            EMAIL_RE.fullmatch(parts.path) if parts.scheme == "mailto" else parts.hostname
         )
     except ValueError:
         valid = False
     if not valid or re.search(r"[\s<>\"\\]", url):
         return f"invalid URL {url!r}: it must be complete and start with {' or '.join(schemes)}"
     return None
+
+
+def lossy_yaml(text: str) -> Iterator[tuple[int, str]]:
+    """Find valid YAML that would make part of a value disappear. Yields (line index, message)."""
+    lines = text.split("\n")
+    for token in yaml.scan(text, Loader=yaml.SafeLoader):
+        if isinstance(token, (yaml.AnchorToken, yaml.AliasToken, yaml.TagToken)):
+            yield token.start_mark.line, "values that start with '&', '*' or '!' need quotes"
+        end = token.end_mark
+        if end.line < len(lines):
+            before, after = lines[end.line][: end.column], lines[end.line][end.column :]
+            if before.strip() and after.lstrip().startswith("#"):
+                yield (
+                    end.line,
+                    "YAML ignores the text after ' #': quote the value, or move the "
+                    "comment to its own line",
+                )
 
 
 @dataclass
@@ -176,7 +196,7 @@ class _Parser:
 
     def run(self) -> CvDocument:
         for number, line in enumerate(self.lines, 1):
-            if code := _hidden_character(line):
+            if code := hidden_character(line):
                 self.error(number, f"control or invisible character {code}; remove it")
         if self.problems:  # they would only cause misleading errors further on
             raise CvFormatError(self.problems)
@@ -197,7 +217,8 @@ class _Parser:
     def _header(self, lines: list[str]) -> None:
         text = "\n".join(lines) + "\n"
         try:
-            self._reject_lossy_yaml(text, lines)
+            for index, message in lossy_yaml(text):
+                self.error(index + 2, message)
             # Nodes keep the text as written: loading the values would turn an unquoted
             # +34600000000 into a number and silently keep the last of two repeated keys.
             root = yaml.compose(text, Loader=yaml.SafeLoader)
@@ -221,7 +242,7 @@ class _Parser:
                 self.error(self._line(fields[key]), f"'{key}' must be {' or '.join(allowed)}")
                 values[key] = None
         email = values.get("email")
-        if email and not _EMAIL_RE.fullmatch(email):
+        if email and not EMAIL_RE.fullmatch(email):
             self.error(self._line(fields["email"]), f"invalid email {email!r}")
 
         self.name = values.get("name") or ""
@@ -237,22 +258,6 @@ class _Parser:
         self.blocks.append(Block("contact", contact))
         if "links" in fields:
             self._links(fields["links"])
-
-    def _reject_lossy_yaml(self, text: str, lines: list[str]) -> None:
-        """Report valid YAML that would make part of a value disappear."""
-        for token in yaml.scan(text, Loader=yaml.SafeLoader):
-            line = token.start_mark.line
-            if isinstance(token, (yaml.AnchorToken, yaml.AliasToken, yaml.TagToken)):
-                self.error(line + 2, "values that start with '&', '*' or '!' need quotes")
-            end = token.end_mark
-            if end.line < len(lines):
-                before, after = lines[end.line][: end.column], lines[end.line][end.column :]
-                if before.strip() and after.lstrip().startswith("#"):
-                    self.error(
-                        end.line + 2,
-                        "YAML ignores the text after ' #': quote the value, or move the "
-                        "comment to its own line",
-                    )
 
     @staticmethod
     def _line(node: yaml.Node) -> int:
@@ -283,7 +288,7 @@ class _Parser:
             self.error(line, f"'{key}' is empty; write a value or remove the key")
         elif node.start_mark.line != node.end_mark.line or "\n" in node.value:
             self.error(line, f"'{key}' must be on one line")
-        elif code := _hidden_character(node.value):
+        elif code := hidden_character(node.value):
             self.error(line, f"control or invisible character {code}; remove it")
         else:
             return re.sub(r"[ \t]+", " ", unicodedata.normalize("NFC", node.value)).strip()
@@ -300,7 +305,7 @@ class _Parser:
             fields = self._mapping(item, required=("label", "url"))
             values = {key: self._scalar(key, value) for key, value in fields.items()}
             label, url = values.get("label"), values.get("url")
-            if url and (problem := _url_problem(url, ("https", "http"))):
+            if url and (problem := url_problem(url, ("https", "http"))):
                 self.error(self._line(fields["url"]), problem)
             elif label and url:
                 self.blocks.append(Block("link", [Span(f"{label}: "), Span(url, url=url)]))
@@ -478,7 +483,7 @@ class _Parser:
                 values[key] = value
 
         if url := values.get("url"):
-            if problem := _url_problem(url, ("https", "http")):
+            if problem := url_problem(url, ("https", "http")):
                 self.error(number, problem)
             self.blocks.append(Block("meta", [Span(url, url=url)]))
             return
@@ -492,7 +497,7 @@ class _Parser:
     def _date(self, number: int, key: str, value: str) -> str:
         if key == "end" and value == "present":
             return PRESENT.get(self.lang, value)
-        match = _DATE_RE.fullmatch(value)
+        match = DATE_RE.fullmatch(value)
         if not match:
             extra = ", or 'present'" if key == "end" else ""
             self.error(number, f"invalid {key} date '{value}'; use YYYY-MM or YYYY{extra}")
@@ -550,7 +555,7 @@ class _Parser:
                 if url or not target or not label[1].strip():
                     fail("invalid link: write [text](https://...), with ( ) as %28 %29", i)
                     return spans
-                if problem := _url_problem(target[1], ("https", "http", "mailto")):
+                if problem := url_problem(target[1], ("https", "http", "mailto")):
                     fail(problem, i)
                 flush()
                 line = first_line + text.count("\n", 0, i)

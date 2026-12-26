@@ -1,93 +1,139 @@
 # ─────────────────────────────────────────────────────────────────────────────
 # profile.schema.yaml — shape of the canonical profile (candidates/<id>/profile.yaml)
 #
-# This is the candidate's SINGLE source of truth. It is built ONCE by aggregating all
-# sources (old CV, LinkedIn, GitHub, websites) and the user reviews/corrects it.
+# This is the candidate's SINGLE source of truth. The cv-profile skill builds it from raw/ and the
+# user reviews it. ANTI-HALLUCINATION RULE: a CV may only assert facts present here.
 #
-# ANTI-HALLUCINATION RULE: CV generation may only use facts present here. Every fact
-# carries its provenance in `source` so it is traceable. Nothing that is not in this
-# file may be asserted in a CV.
+# This is NOT a formal JSON Schema; it is a commented template with every accepted key.
+# scripts/lib/profile.py validates it: python cv.py profile-validate
 #
-# PROVENANCE: `source` lists one or more references to the raw/ files the fact was taken from,
-# as "<file>@<hash8>#<section>", e.g. "github.md@1a2b3c4d#repo-my-tool". hash8 is the start of
-# `content_sha256` in the file header; if the file was ingested again and changed, that version
-# is raw/archive/<file stem>.<hash8>.md. Use "user" for facts the user stated directly.
+# LANGUAGE: facts are written in English. Proper names (companies, institutions, certificates,
+# products) are never translated. `original` keeps a translated role or degree as the source wrote
+# it, because a translation may suggest an equivalence that does not exist.
 #
-# CONFIDENCE: "low" marks a fact whose origin could not be identified (nothing like "course at
-# X" or "worked at Y" around it). It weighs less than the others and the user must be told.
-# Facts from additional_info.md are the user's own statements: always "normal".
-# Assigned when the profile is built (Phase 3).
+# MISSING DATA: leave the key out. Empty values and empty lists are errors.
 #
-# This is NOT a formal JSON Schema; it is a commented template describing the shape.
-# lib/profile.py will validate the essentials (required fields and types) in later phases.
+# DATES: "YYYY-MM", or "YYYY" if the source gives no month, as in cv.md. Never estimated.
+#
+# SOURCE: every fact has at least one. Each is "<file>@<hash8>#<section>", e.g.
+# "github.md@1a2b3c4d#repo-my-tool", or "user" for what the user stated or confirmed. hash8 is the
+# start of `content_sha256` in the raw/ file; older versions are raw/archive/<stem>.<hash8>.md.
+# The sources of an entry must support, together, all its own fields. Items of its lists have
+# their own.
+#
+# CONFIDENCE: "low" if the origin of the fact could not be identified; it weighs less and reaches a
+# CV only if the user confirms it (then "user" is added to `source` and this key is removed).
+# Default: normal. Facts from additional_info.md or "user" are always normal.
+#
+# QUOTES: quote values that contain ": ", " #", a comma or a bracket, or start with a symbol.
+# In a real profile, comments go on their own line.
 # ─────────────────────────────────────────────────────────────────────────────
 
-# Contact details (PII). Required: name, email.
+schema_version: 1
+
+# Every raw/ file that was read, even if no fact came from it. Used to detect changes.
+built_from:
+  - <file>@<hash8>
+
+# Contact details (PII). Required: name, email. Each one also accepts `confidence`.
 contact:
-  name: ""                 # required
-  headline: ""             # short professional tagline (e.g. "Senior Backend Engineer")
-  email: ""                # required
-  phone: ""
-  location: ""             # "City, Country"
-  links:                   # list of profiles/portfolios
-    - label: ""            # "GitHub", "LinkedIn", "Portfolio"...
-      url: ""
+  name: {value: "", source: []}
+  email: {value: "", source: []}
+  phone: {value: "", source: []}
+  location: {value: "", source: []}      # "City, Country"
+  links:
+    - {label: "", url: "", source: []}   # "GitHub", "LinkedIn", "Portfolio"...
 
-# Neutral professional summary (not tailored to any offer). 2-4 sentences.
-summary: ""
+# Drafted by the skill, only from facts below, and approved by the user (source: [..., user]).
+# Neutral: not tailored to any offer. No calculated years, seniority or metrics of its own.
+headline: {value: "", source: []}
+summary: {value: "", source: []}         # 2-4 sentences
 
-# Work experience. Reverse chronological order.
+# Work experience, newest first.
 experience:
-  - role: ""               # required
+  - id: ""                 # required, unique, a-z 0-9 and '-'; it must not change in a rebuild
+    role: ""               # required
+    original: ""           # only if `role` is a translation
     company: ""            # required
     location: ""
-    start: ""              # "YYYY-MM"
-    end: ""                # "YYYY-MM" or "present"
-    highlights:            # achievements/responsibilities, ideally quantified (STAR)
-      - ""
-    tech: []               # technologies used in this role
-    source: []             # provenance references, see above
-    confidence: normal     # "normal" | "low", see above
+    start: ""
+    end: ""                # a date, or "present" only if the source says so
+    source: []
+    confidence: low
+    highlights:            # achievements/responsibilities, with the metrics of the source only
+      - {text: "", source: []}
+    tech:                  # technologies used in this role
+      - {name: "", source: []}
 
-# Academic education.
 education:
-  - degree: ""             # required
+  - id: ""
+    degree: ""             # required
+    original: ""
     institution: ""        # required
     location: ""
     start: ""
     end: ""
-    details: []
     source: []
-    confidence: normal
+    confidence: low
+    details:
+      - {text: "", source: []}
 
-# Skills grouped by category.
-skills:
-  - category: ""           # "Languages", "Frameworks", "Cloud/DevOps", "Technical languages"...
-    items: []              # ["Python", "Go", ...]
-    source: []
-    confidence: normal
-
-# Personal / featured projects (many will come from GitHub).
+# Personal / featured projects. What GitHub shows is evidence of use, not of expertise, and
+# owning a repository does not prove authorship of all its code.
 projects:
-  - name: ""               # required
+  - id: ""
+    name: ""               # required
     description: ""
     url: ""
-    tech: []
-    highlights: []
     source: []
-    confidence: normal
+    confidence: low
+    tech:
+      - {name: "", source: []}
+    highlights:
+      - {text: "", source: []}
 
-# Certifications.
 certifications:
-  - name: ""
+  - id: ""
+    name: ""               # required
     issuer: ""
-    year: ""
+    date: ""
+    expires: ""
     source: []
-    confidence: normal
+    confidence: low
 
-# (Human) languages and level.
+# (Human) languages.
 languages:
-  - language: ""           # "Spanish", "English"...
-    level: ""              # "native", "C1", "B2"...
+  - id: ""
+    language: ""           # required: "Spanish", "English"...
+    level: ""              # as stated: "native", "C1"...
     source: []
-    confidence: normal
+    confidence: low
+
+# Only skills that a source, or the user, states as such. A technology seen only in repositories
+# goes in the `tech` of its project.
+skills:
+  - category: ""           # grouping label, not a fact: "Databases", "Cloud/DevOps"...
+    items:
+      - {name: "", level: "", source: [], confidence: low}   # level only if stated literally
+
+# Sources that contradict each other. Every one is decided by the user, and kept as a record.
+# Targets: contact.<field>, headline, summary, <id>.<field>, or a list: <id>.<list>, skills,
+# contact.links.
+conflicts:
+  - target: ""
+    values:
+      - {value: "", source: []}
+      - {value: "", source: []}
+    proposed: ""           # value of the most recent document; only with reason: most-recent
+    reason: ""             # most-recent | no-date (some source_date is unknown) | same-date
+    status: ""             # open | resolved
+
+# What the user decided, oldest first. Append only: a rebuild must respect the last decision about
+# each target. Targets: those of a conflict, or an entry <id>.
+user_decisions:
+  - date: ""               # YYYY-MM-DD
+    action: ""             # set (a field or item) | confirm | remove
+    target: ""
+    value: ""              # required by `set`, and to identify the item in a list
+    replaces: ""           # `set` in a list: the item it replaces
+    note: ""

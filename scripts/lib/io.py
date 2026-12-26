@@ -30,6 +30,7 @@ DEFAULT_CONFIG = {
 }
 
 _CANDIDATE_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{0,63}")
+_SECTION_RE = re.compile(r"^<!-- section: (\S+) -->\n## (.*)\n", re.MULTILINE)
 _SECTION_MARKER_RE = re.compile(r"<!--(\s*section\s*:)", re.IGNORECASE)
 # Invisible characters that can hide text from a human reviewer. ZWJ/ZWNJ (U+200C/D) are
 # kept because emoji and several scripts need them.
@@ -199,7 +200,16 @@ def read_raw(path: Path) -> tuple[dict, str]:
     return {}, text
 
 
-def _sha256(text: str) -> str:
+def split_sections(body: str) -> list[Section]:
+    """Inverse of _render_body: the sections of a raw file, in order."""
+    marks = list(_SECTION_RE.finditer(body))
+    ends = [mark.start() for mark in marks[1:]] + [len(body)]
+    return [
+        Section(mark[1], mark[2], body[mark.end() : end].strip()) for mark, end in zip(marks, ends)
+    ]
+
+
+def sha256(text: str) -> str:
     return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
 
@@ -218,7 +228,7 @@ def write_atomic(path: Path, data: bytes) -> None:
 def write_raw(directory: Path, doc: RawDocument) -> WriteResult:
     """Write a document to raw/, archiving the previous version if the content changed."""
     body, removed = _render_body(doc.sections)
-    digest = _sha256(body)
+    digest = sha256(body)
     warnings = [clean_line(w) for w in doc.warnings]
     if removed:
         warnings.append(f"removed {removed} control or invisible characters")
@@ -251,7 +261,7 @@ def write_raw(directory: Path, doc: RawDocument) -> WriteResult:
     result = WriteResult(path, "created", digest, warnings)
     if path.exists():
         old_header, old_body = read_raw(path)
-        old_digest = _sha256(old_body)
+        old_digest = sha256(old_body)
         if old_digest == digest:
             result.action = "unchanged"
             return result
