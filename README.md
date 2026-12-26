@@ -205,6 +205,10 @@ applications/<id>/  the PDFs of each offer; work/ holds everything else
 
 To run the tests: `pip install -r requirements-dev.txt && python -m pytest`.
 
+## How it was built
+
+Developed with [Claude Code](https://code.claude.com/docs), which this tool also needs to run.
+
 ## License
 
 [MIT](LICENSE)

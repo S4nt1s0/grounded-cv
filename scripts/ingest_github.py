@@ -76,7 +76,7 @@ class GitHubClient:
         self._session = requests.Session()
         self._session.auth = _TokenAuth(token)
         self._session.headers.update(
-            {"User-Agent": "cv-claude-optimizer", "X-GitHub-Api-Version": "2022-11-28"}
+            {"User-Agent": "grounded-cv", "X-GitHub-Api-Version": "2022-11-28"}
         )
 
     def get_json(self, path: str, expected: type):
