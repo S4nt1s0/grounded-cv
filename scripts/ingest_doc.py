@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import csv
 import io
+import multiprocessing
 import re
 import unicodedata
 import zipfile
@@ -28,6 +29,9 @@ MAX_EXPANDED_BYTES = 100 * 1024 * 1024
 MAX_ZIP_MEMBERS = 5000
 MAX_CSV_BYTES = 5 * 1024 * 1024
 MAX_PDF_PAGES = 50
+PDF_SECONDS = 60
+PDF_MEMORY = 2 * 1024**3
+TINY_POINTS = 2  # smaller text cannot be read by a person
 
 # The only files read from a LinkedIn export. Everything else (messages, connections...)
 # holds third-party or unrelated data and is never opened.
@@ -54,11 +58,12 @@ _GENERIC_NAMES = {
 # so they never get low confidence. The single-d spelling is accepted on purpose.
 _ADDITIONAL_INFO_RE = re.compile(r"add?itional[ _-]?info", re.IGNORECASE)
 
-# Matched against lowercase text without accents.
+# Matched against lowercase text without accents. It never crosses a line: with \W, which includes
+# the line break, a document with thousands of blank lines took minutes.
 _CV_HEADING_RE = re.compile(
-    r"^\W*(?:(?:work |professional )?experience|education|(?:technical )?skills|languages|"
+    r"^[^\w\n]*(?:(?:work |professional )?experience|education|(?:technical )?skills|languages|"
     r"employment history|experiencia(?: laboral| profesional)?|educacion|"
-    r"formacion(?: academica)?|habilidades|competencias|idiomas)\W*$",
+    r"formacion(?: academica)?|habilidades|competencias|idiomas)[^\w\n]*$",
     re.MULTILINE,
 )
 _CERTIFICATE_RE = re.compile(
@@ -171,6 +176,30 @@ def _split_columns(page, x: float) -> str:
     return f"{side(True)}\n\n{side(False)}"
 
 
+def _is_white(color) -> bool:
+    if not isinstance(color, (tuple, list)) or not all(isinstance(c, (int, float)) for c in color):
+        return False
+    if len(color) == 4:  # CMYK
+        return max(color) <= 0.03
+    return len(color) in (1, 3) and min(color) >= 0.97
+
+
+def _count_unseen(page) -> int:
+    """Characters that a person would not see: tiny, outside the page, or white on nothing darker."""
+    areas = [r for r in page.rects + page.curves if r.get("fill") and not _is_white(r["non_stroking_color"])]
+    areas += page.images
+
+    def unseen(char) -> bool:
+        x, y = (char["x0"] + char["x1"]) / 2, (char["top"] + char["bottom"]) / 2
+        if char["size"] < TINY_POINTS or not (0 <= x <= page.width and 0 <= y <= page.height):
+            return True
+        return _is_white(char["non_stroking_color"]) and not any(
+            a["x0"] <= x <= a["x1"] and a["top"] <= y <= a["bottom"] for a in areas
+        )
+
+    return sum(unseen(char) for char in page.chars if char["text"].strip())
+
+
 def _is_password_error(exc: BaseException | None) -> bool:
     from pdfminer.pdfdocument import PDFPasswordIncorrect
 
@@ -201,6 +230,11 @@ def _read_pdf(path: Path) -> RawDocument:
                 try:
                     text = page.extract_text()
                     images += len(page.images)
+                    if unseen := _count_unseen(page):
+                        warnings.append(
+                            f"page {number}: {unseen} characters that a person may not see (white, tiny or "
+                            "outside the page) are in the text; compare it with the document"
+                        )
                     gutter = _find_gutter(page)
                     pages.append((text, _split_columns(page, gutter) if gutter else None))
                     if not text.strip() and page.images:
@@ -263,6 +297,41 @@ def _read_pdf(path: Path) -> RawDocument:
         partial=partial,
         warnings=warnings,
     )
+
+
+def _pdf_worker(path: Path, connection) -> None:
+    try:
+        import resource
+
+        resource.setrlimit(resource.RLIMIT_AS, (PDF_MEMORY, PDF_MEMORY))
+    except (ImportError, OSError, ValueError):
+        pass  # not available in this system: the time limit still applies
+    try:
+        connection.send(_read_pdf(path))
+    except IngestError as exc:
+        connection.send(str(exc))
+
+
+def _read_pdf_limited(path: Path) -> RawDocument:
+    """Read it in another process: a small PDF can expand to fill the memory, or never end."""
+    context = multiprocessing.get_context("fork")
+    receiver, sender = context.Pipe(duplex=False)
+    worker = context.Process(target=_pdf_worker, args=(path, sender), daemon=True)
+    worker.start()
+    sender.close()
+    try:
+        if not receiver.poll(PDF_SECONDS):
+            raise IngestError(f"the PDF took longer than {PDF_SECONDS} seconds to read")
+        result = receiver.recv()
+    except EOFError:
+        raise IngestError("the PDF could not be read within the memory limit") from None
+    finally:
+        worker.kill()
+        worker.join()
+        receiver.close()
+    if isinstance(result, str):
+        raise IngestError(result)
+    return result
 
 
 # ── DOCX ─────────────────────────────────────────────────────────────────────
@@ -520,7 +589,7 @@ def ingest_doc(path: Path, root: Path) -> RawDocument:
         raise IngestError(
             f"unsupported format {suffix or '(no extension)'!r}; convert it to PDF, DOCX or Markdown"
         )
-    readers = {".pdf": _read_pdf, ".docx": _read_docx, ".md": _read_md, ".zip": _read_linkedin_zip}
+    readers = {".pdf": _read_pdf_limited, ".docx": _read_docx, ".md": _read_md, ".zip": _read_linkedin_zip}
     try:
         if path.stat().st_size > MAX_FILE_BYTES:
             raise IngestError(f"larger than {MAX_FILE_BYTES // 1024 // 1024} MB")

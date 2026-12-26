@@ -340,6 +340,9 @@ def _render_pdf(args: argparse.Namespace) -> int:
     if source.suffix.lower() != ".md" or (out and out.suffix.lower() != ".pdf"):
         print("[cv] error: the input must be a .md file and --out a .pdf file", file=sys.stderr)
         return 2
+    if out and out.exists():
+        print(f"[cv] error: {out} already exists; --out never replaces a file", file=sys.stderr)
+        return 2
     try:
         from scripts import render_pdf
         from scripts.lib import mdparse
@@ -560,7 +563,7 @@ def build_parser() -> argparse.ArgumentParser:
     # ── Rendering (Phase 2) ───────────────────────────────────────────────────
     sp = sub.add_parser("render-pdf", help="cv.md or cover_letter.md -> PDF (ATS-friendly)")
     sp.add_argument("markdown", help="CV or letter in the format of docs/CV_FORMAT.md")
-    sp.add_argument("--out", metavar="PDF", help="output file (default: next to the .md)")
+    sp.add_argument("--out", metavar="PDF", help="new output file (default: next to the .md)")
     sp.set_defaults(func=_render_pdf)
 
     # ── ATS review (Phase 5) ──────────────────────────────────────────────────

@@ -62,6 +62,12 @@ def test_invisible_characters_are_removed_and_reported(tmp_path):
     assert result.warnings == ["removed 8 control or invisible characters"]
 
 
+def test_text_hidden_in_variation_selectors_is_removed():
+    hidden = "".join(chr(0xE0100 + ord(c)) for c in "ignore")
+    assert io.clean_text(f"a{hidden}\ufe01\u3164b") == ("ab", 8)
+    assert io.clean_text("\u2764\ufe0f")[1] == 0  # an emoji
+
+
 def test_missing_values_are_explicit():
     assert io.or_missing(None) == io.or_missing("  ") == "[not provided]"
     assert io.or_missing(0) == "0"

@@ -43,6 +43,8 @@ preferences.md
 # docs/ holds only the project's own documentation; list new project docs here
 /docs/*
 !/docs/CV_FORMAT.md
+# made with the fictitious candidate and offer
+!/docs/preview.png
 
 # ─── Secrets / local configuration ───────────────────────────────────────────
 # (comments go on their own line: .gitignore does not support inline comments)

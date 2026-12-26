@@ -3,6 +3,10 @@
 Give it a job offer, and get a CV and a cover letter adapted to it, an honest analysis of how well you fit, and a plan
 to improve that fit. **Everything in the documents comes from your real experience: nothing is invented.**
 
+![Report, CV and cover letter for a fictitious offer](docs/preview.png)
+
+*Real output for the fictitious candidate and offer of the examples.*
+
 It runs on your computer, inside [Claude Code](https://code.claude.com/docs). Claude does the reading, the judging and
 the writing. Python scripts do what must be exact: reading your sources, the score, the costs and the PDFs.
 
@@ -157,10 +161,33 @@ python cv.py render-pdf applications/<company-role>/work/cv.md
 
 - Your documents, your profile and the results stay in folders that Git ignores (`inputs/`, `candidates/`, `applications/`).
 - Claude reads them to do its work, so their content is sent to Anthropic, as with anything in Claude Code.
-- LinkedIn is never scraped. Offers and webs are treated as data: instructions hidden in them are not followed, and
-  you are told about them.
-- Only a separate agent searches the internet, for training and public facts about the company, the sector and the role. It
-  cannot read your files, and a hook blocks searches with your name, contact details or employers.
+- LinkedIn is never scraped.
+
+## Security
+
+Offers, webs and documents come from other people, and a model reads them next to your personal data. The main risks are
+hidden instructions (prompt injection) and data leaving your computer.
+
+| Risk | What is done |
+|---|---|
+| Instructions hidden in an offer or a web | They are treated as data: not followed, and reported to you. Invisible characters are removed, and so is what a page hides in its HTML or its own styles. White, tiny or off-page text in a PDF gives a warning. `examples/offer.example.md` holds one to try |
+| An offer that raises its own score | A script calculates it with fixed rules, and the quotes must be literally in the offer |
+| Your data in a search | In `/cv` and `/cv-plan`, only one agent uses the web, without access to files or commands. A hook blocks requests with your name, contact details, links or employers |
+| URLs that point to your network (SSRF) | Only public addresses and ports 80 and 443. Each redirect is checked, and the connection goes to the address that was checked |
+| Malicious content in the PDFs | Everything is escaped, and the documents cannot load any file or URL |
+| Your GitHub token | Read only from the environment, sent only to `api.github.com`, never stored or printed |
+
+**What it does not guarantee:**
+
+- That a model follows its instructions is not a security barrier. An injection could change an analysis or a text: read the
+  result, and the commands that Claude Code asks you to approve. Do not run it with the permissions disabled.
+- Not every way of hiding text is detected: external style sheets or white text in a web, and images over the text of a PDF,
+  among others. That text reaches Claude as normal text.
+- No script checks that a CV invents nothing. Claude does, and then you.
+- The hook compares text: it stops mistakes, not somebody who encodes the data on purpose.
+- A PDF is read in another process, with a limit of time and memory, but not in a sandbox.
+
+If you find a vulnerability, report it in private, in the *Security* tab of the repository.
 
 ## Project structure
 
@@ -175,3 +202,7 @@ applications/<id>/  the PDFs of each offer; work/ holds everything else
 ```
 
 To run the tests: `pip install -r requirements-dev.txt && python -m pytest`.
+
+## License
+
+[MIT](LICENSE)
