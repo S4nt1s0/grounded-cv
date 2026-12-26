@@ -15,8 +15,8 @@ reasoning is done by Claude inside Claude Code (skills + scripts); the determini
 
 ## Status
 
-**Phases 0 (scaffolding), 1 (ingestion), 2 (PDF rendering), 3A (profile) and 3B (fit analysis)
-complete.** CV generation and ATS validation are still to come. The intermediate CV format is documented in
+**Phases 0 (scaffolding), 1 (ingestion), 2 (PDF rendering), 3 (profile and fit analysis) and 4 (CV and
+cover letter) complete.** ATS validation is still to come. The intermediate CV format is documented in
 [`docs/CV_FORMAT.md`](docs/CV_FORMAT.md).
 
 ## Getting started
@@ -123,11 +123,26 @@ requires it. LinkedIn offers are never read: paste their text.
 
 To try it with fictitious data: `/cv-analyze examples/offer.example.md --candidate demo`.
 
-## Rendering a CV to PDF
+## Generating the CV and the cover letter
+
+After analyzing the offer:
+
+```
+/cv-optimize <company-role>              # in English
+/cv-optimize <company-role> --lang es    # in Spanish
+```
+
+Claude writes `cv.md` and `cover_letter.md` in `applications/<company-role>/`, adapted to the offer, and
+renders them to PDF. It selects, orders and rewords what your profile says, and does not add anything to it;
+what the offer asks for and your profile lacks is told to you, not written in the CV. No script checks
+this, so **read both documents before sending them**.
+
+## Rendering to PDF
 
 ```bash
 python cv.py render-pdf examples/cv.example.md            # writes examples/cv.example.pdf
 python cv.py render-pdf path/to/cv.md --out my-cv.pdf
+python cv.py render-pdf path/to/cover_letter.md
 ```
 
 An existing PDF with the same name is replaced. The result has one column and selectable text,

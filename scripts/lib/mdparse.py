@@ -1,4 +1,4 @@
-"""Strict parser for cv.md. The accepted format is documented in docs/CV_FORMAT.md.
+"""Strict parser for cv.md and cover_letter.md. Their format is documented in docs/CV_FORMAT.md.
 
 Turns the file into a flat, ordered list of blocks that already hold their final text, so a
 renderer only has to draw them. Nothing is dropped or repaired: whatever the format does not
@@ -18,6 +18,8 @@ import yaml
 
 from scripts.lib import io
 
+DOCUMENTS = ("cv", "letter")
+LETTER_KEYS = ("date", "recipient", "subject")  # printed in this order, before the text
 LANGS = ("en", "es")
 REGIONS = ("eu", "us")
 DASH = " — "
@@ -87,7 +89,8 @@ class Span:
 
 @dataclass
 class Block:
-    # name | headline | contact | link | section | entry | meta | paragraph | bullet
+    # name | headline | contact | link | section | entry | meta | paragraph | bullet, and in a
+    # letter also date | recipient | subject
     kind: str
     spans: list[Span]
 
@@ -102,6 +105,7 @@ class CvDocument:
     lang: str
     region: str
     blocks: list[Block]
+    kind: str = "cv"  # one of DOCUMENTS
 
 
 @dataclass(frozen=True, order=True)
@@ -111,7 +115,7 @@ class Problem:
 
 
 class CvFormatError(Exception):
-    """cv.md is not valid. Holds every problem found, in line order."""
+    """The document is not valid. Holds every problem found, in line order."""
 
     def __init__(self, problems: list[Problem]):
         self.problems = sorted(set(problems))
@@ -129,7 +133,7 @@ def parse_file(path: Path) -> CvDocument:
 
 
 def parse(text: str) -> CvDocument:
-    """Parse the content of cv.md, or raise CvFormatError listing all the problems."""
+    """Parse the content of a document, or raise CvFormatError listing all the problems."""
     return _Parser(text).run()
 
 
@@ -190,6 +194,7 @@ class _Parser:
         self.problems: list[Problem] = []
         self.blocks: list[Block] = []
         self.name = self.lang = self.region = ""
+        self.kind = "cv"
 
     def error(self, line: int, message: str) -> None:
         self.problems.append(Problem(line, message))
@@ -207,10 +212,13 @@ class _Parser:
         if end is None:
             raise CvFormatError([Problem(1, "the YAML header is not closed with '---'")])
         self._header(self.lines[1:end])
-        self._body(end + 1)
+        if self.kind == "letter":
+            self._letter(end + 1)
+        else:
+            self._body(end + 1)
         if self.problems:
             raise CvFormatError(self.problems)
-        return CvDocument(self.name, self.lang, self.region, self.blocks)
+        return CvDocument(self.name, self.lang, self.region, self.blocks, self.kind)
 
     # ── YAML header ──────────────────────────────────────────────────────────
 
@@ -234,16 +242,22 @@ class _Parser:
         fields = self._mapping(
             root,
             required=("name", "email", "lang", "region"),
-            optional=("headline", "phone", "location", "links"),
+            optional=("document", "headline", "phone", "location", "links", *LETTER_KEYS),
         )
         values = {k: self._scalar(k, node) for k, node in fields.items() if k != "links"}
-        for key, allowed in (("lang", LANGS), ("region", REGIONS)):
+        for key, allowed in (("document", DOCUMENTS), ("lang", LANGS), ("region", REGIONS)):
             if values.get(key) and values[key] not in allowed:
                 self.error(self._line(fields[key]), f"'{key}' must be {' or '.join(allowed)}")
                 values[key] = None
         email = values.get("email")
         if email and not EMAIL_RE.fullmatch(email):
             self.error(self._line(fields["email"]), f"invalid email {email!r}")
+
+        self.kind = values.get("document") or "cv"
+        if self.kind != "letter":
+            for key in LETTER_KEYS:
+                if key in fields:
+                    self.error(self._line(fields[key]), f"'{key}' needs 'document: letter'")
 
         self.name = values.get("name") or ""
         self.lang = values.get("lang") or ""
@@ -258,6 +272,9 @@ class _Parser:
         self.blocks.append(Block("contact", contact))
         if "links" in fields:
             self._links(fields["links"])
+        for key in LETTER_KEYS:
+            if values.get(key):
+                self.blocks.append(Block(key, [Span(values[key])]))
 
     @staticmethod
     def _line(node: yaml.Node) -> int:
@@ -310,7 +327,32 @@ class _Parser:
             elif label and url:
                 self.blocks.append(Block("link", [Span(f"{label}: "), Span(url, url=url)]))
 
-    # ── Body ─────────────────────────────────────────────────────────────────
+    # ── Body of a letter ─────────────────────────────────────────────────────
+
+    def _letter(self, start: int) -> None:
+        """Only paragraphs, separated by blank lines."""
+        self.open: _OpenBlock | None = None
+        self.has_content = False
+        for number, raw in enumerate(self.lines[start:], start + 1):
+            text = re.sub(r"[ \t]+", " ", raw).strip(" ")
+            problem = None
+            if _HEADING_RE.fullmatch(text) or text == "-" or text.startswith(("- ", "<!--")):
+                problem = "a letter only has paragraphs: no headings, bullets or comments"
+            else:
+                problem = next((m for pattern, m in _UNSUPPORTED if pattern.match(text)), None)
+            if problem:
+                self.error(number, problem)
+            if problem or not text:
+                self._close()
+            elif self.open:
+                self.open.lines.append(text)
+            else:
+                self._open("paragraph", number, text)
+        self._close()
+        if not self.has_content:
+            self.error(len(self.lines), "the letter has no text")
+
+    # ── Body of a CV ─────────────────────────────────────────────────────────
 
     def _body(self, start: int) -> None:
         self.section: str | None = None  # "" while inside a section that is not valid

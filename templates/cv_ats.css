@@ -85,3 +85,21 @@ a {
 .paragraph a, .bullet a {
   text-decoration: underline;
 }
+
+/* Cover letter */
+.date, .recipient {
+  margin-top: 12pt;
+}
+
+.date + .recipient {
+  margin-top: 2pt;
+}
+
+.subject {
+  margin-top: 12pt;
+  font-weight: bold;
+}
+
+.letter .paragraph {
+  margin-top: 10pt;
+}

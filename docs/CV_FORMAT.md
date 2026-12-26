@@ -1,4 +1,4 @@
-# `cv.md` format
+# `cv.md` and `cover_letter.md` format
 
 `cv.md` is the **canonical intermediate representation** of the CV: a structured Markdown
 document that Claude generates (skill `cv-optimize`) and that `python cv.py render-pdf` converts
@@ -90,7 +90,17 @@ In Skills, start each bullet with its category in bold:
 - **Languages:** Python, Go, SQL
 ```
 
-## 5. PDF
+## 5. Cover letter (`cover_letter.md`)
+
+The same parser and command, with the same rules for the header (section 1) and the text (section 4).
+Full sample: [`examples/cover_letter.example.md`](../examples/cover_letter.example.md).
+
+- **Header:** `document: letter` is required; without it, the file is read as a CV. Three more optional keys,
+  printed in this order after the contact details, as written: `date`, `recipient` and `subject` (in bold).
+- **Body:** only paragraphs, separated by blank lines. No headings, bullets or comments. The greeting, the
+  farewell and the signature are paragraphs too.
+
+## 6. PDF
 
 One column, a common embedded font, selectable text, and contact details in the body of the
 document, not in the page header or footer.

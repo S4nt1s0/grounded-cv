@@ -208,3 +208,34 @@ def test_invalid_encoding_reports_the_line(tmp_path):
     path.write_bytes(HEADER.encode() + "## Educación".encode("latin-1"))
     with pytest.raises(mdparse.CvFormatError, match=re.escape("line 7: the file is not valid")):
         mdparse.parse_file(path)
+
+
+# ── Cover letter ─────────────────────────────────────────────────────────────
+
+LETTER = HEADER.replace(
+    "lang: en",
+    "document: letter\nsubject: Backend\nrecipient: Acme\ndate: 1 May 2026\nlang: en",
+)
+
+
+def test_letter_blocks():
+    document = mdparse.parse(LETTER + "\nDear team,\n\nI **cut**\ncosts.\n\nJane\n")
+    assert document.kind == "letter" and mdparse.parse(HEADER + BODY).kind == "cv"
+    assert [(b.kind, b.text) for b in document.blocks[2:]] == [
+        ("date", "1 May 2026"), ("recipient", "Acme"), ("subject", "Backend"),
+        ("paragraph", "Dear team,"), ("paragraph", "I cut costs."), ("paragraph", "Jane"),
+    ]  # fmt: skip
+
+
+@pytest.mark.parametrize("line", ["## Hi", "- a", "-", "<!-- a -->", "* a", "1. a", "> a", "| a |"])
+def test_letters_only_have_paragraphs(line):
+    ((number, _),) = errors(LETTER + f"Dear team,\n{line}\nBye\n")
+    assert number == LETTER.count("\n") + 2
+
+
+def test_letter_errors():
+    assert "no text" in errors(LETTER + "\n")[0][1]
+    assert "'**' is not closed" in errors(LETTER + "a **b\n")[0][1]
+    assert "'document' must be" in errors(LETTER.replace(": letter", ": memo") + "Hi\n")[0][1]
+    header = HEADER.replace("lang: en", "date: 1 May 2026\nlang: en")
+    assert errors(header + BODY) == [(4, "'date' needs 'document: letter'")]

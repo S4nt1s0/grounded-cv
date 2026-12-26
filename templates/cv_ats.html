@@ -18,7 +18,7 @@
 {{ css }}
 </style>
 </head>
-<body>
+<body class="{{ cv.kind }}">
 {% for block in cv.blocks %}
 {% set tag = tags.get(block.kind, "p") %}
 {% if block.kind == "bullet" and loop.previtem.kind != "bullet" %}
