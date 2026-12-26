@@ -3,13 +3,12 @@
 # Ingestion
 requests>=2.31          # GitHub API; its urllib3/certifi/idna are used by ingest_web
 pdfplumber>=0.11        # PDF text with positions (old CV / LinkedIn profile PDF)
-python-docx>=1.1        # DOCX parsing and generation
+python-docx>=1.1        # DOCX parsing (ingestion only)
 beautifulsoup4>=4.12    # visible text of portfolio pages
 
 # Data model / templates
-PyYAML>=6.0             # raw/ headers, profile.yaml, offer.yaml, config
-jinja2>=3.1             # HTML templates for rendering
-markdown>=3.5           # cv.md -> intermediate HTML
+PyYAML>=6.0             # raw/ headers, cv.md header, profile.yaml, offer.yaml, config
+jinja2>=3.1             # HTML template for rendering
 
 # Output rendering
-weasyprint>=60          # HTML -> PDF (ATS-friendly)
+weasyprint>=68          # HTML -> PDF (ATS-friendly)

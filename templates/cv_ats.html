@@ -1,0 +1,33 @@
+{# Every value is escaped by Jinja2; only the project's own stylesheet is inserted as is. #}
+{% macro inline(spans) -%}
+  {%- for span in spans -%}
+    {%- if span.url %}<a href="{{ span.url }}">{% endif -%}
+    {%- if span.bold %}<strong>{{ span.text }}</strong>{% else %}{{ span.text }}{% endif -%}
+    {%- if span.url %}</a>{% endif -%}
+  {%- endfor -%}
+{%- endmacro %}
+{% set tags = {"name": "h1", "section": "h2", "entry": "h3", "bullet": "li"} %}
+<!DOCTYPE html>
+<html lang="{{ cv.lang }}">
+<head>
+<meta charset="utf-8">
+<title>{{ cv.name }}</title>
+<meta name="author" content="{{ cv.name }}">
+<style>
+@page { size: {{ page_size }}; }
+{{ css }}
+</style>
+</head>
+<body>
+{% for block in cv.blocks %}
+{% set tag = tags.get(block.kind, "p") %}
+{% if block.kind == "bullet" and loop.previtem.kind != "bullet" %}
+<ul>
+{% endif %}
+<{{ tag }} class="{{ block.kind }}">{{ inline(block.spans) }}</{{ tag }}>
+{% if block.kind == "bullet" and (loop.last or loop.nextitem.kind != "bullet") %}
+</ul>
+{% endif %}
+{% endfor %}
+</body>
+</html>

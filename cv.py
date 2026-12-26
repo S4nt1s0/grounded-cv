@@ -5,7 +5,8 @@ Dispatches to the scripts under scripts/ (ingestion, scoring, rendering, ATS
 validation). The reasoning work (building the profile, analyzing the offer, writing
 the CV) is done by the Claude Code skills (cv-analyze, cv-optimize), not by this CLI.
 
-Ingestion (Phase 1) is implemented; the other subcommands are stubs until their phase.
+Ingestion (Phase 1) and rendering (Phase 2) are implemented; the other subcommands
+are stubs until their phase.
 `--help` works with the standard library only (no dependencies required).
 """
 from __future__ import annotations
@@ -32,6 +33,23 @@ def _stub(cmd: str):
     return run
 
 
+def _missing_dependency(exc: ModuleNotFoundError) -> int:
+    print(
+        f"[cv] missing dependency '{exc.name}'; run: pip install -r requirements.txt",
+        file=sys.stderr,
+    )
+    return 2
+
+
+def _say(message: str, error: bool = False) -> None:
+    from scripts.lib import io
+
+    # Messages may quote external data: keep them on one line, without escape codes.
+    # Flushing keeps each warning next to its source when the output is redirected.
+    stream = sys.stderr if error else sys.stdout
+    print(f"[cv] {io.clean_line(message)}", file=stream, flush=True)
+
+
 # ── Ingestion ────────────────────────────────────────────────────────────────
 
 
@@ -50,23 +68,13 @@ def _ingest(
         from scripts import ingest_doc, ingest_github, ingest_web
         from scripts.lib import io
     except ModuleNotFoundError as exc:
-        print(
-            f"[cv] missing dependency '{exc.name}'; run: pip install -r requirements.txt",
-            file=sys.stderr,
-        )
-        return 2
-
-    def say(message: str, error: bool = False) -> None:
-        # Messages may quote external data: keep them on one line, without escape codes.
-        # Flushing keeps each warning next to its source when the output is redirected.
-        stream = sys.stderr if error else sys.stdout
-        print(f"[cv] {io.clean_line(message)}", file=stream, flush=True)
+        return _missing_dependency(exc)
 
     try:
         config = io.load_config(ROOT / "config.yaml")
         raw = io.raw_dir(ROOT, args.candidate or config["candidate"])
     except io.ConfigError as exc:
-        say(f"error: {exc}", error=True)
+        _say(f"error: {exc}", error=True)
         return 2
 
     jobs = []  # (label, function returning a RawDocument)
@@ -85,16 +93,16 @@ def _ingest(
         try:
             files, skipped = ingest_doc.expand_paths(docs)
         except OSError as exc:
-            say(f"FAILED docs: cannot list the folder: {exc.strerror}", error=True)
+            _say(f"FAILED docs: cannot list the folder: {exc.strerror}", error=True)
             files, skipped, failed = [], [], 1
         for path in skipped:
-            say(
+            _say(
                 f"NOT PROCESSED {path}: not a supported document (PDF, DOCX, MD, LinkedIn ZIP)",
                 error=True,
             )
         unread = len(skipped)
         if not files and not failed:
-            say("FAILED docs: no supported documents found", error=True)
+            _say("FAILED docs: no supported documents found", error=True)
             failed = 1
         jobs += [(f"doc {p}", lambda p=p: ingest_doc.ingest_doc(p, ROOT)) for p in files]
     for url in dict.fromkeys(webs or []):
@@ -113,25 +121,25 @@ def _ingest(
             result = io.write_raw(raw, document)
         except io.IngestError as exc:
             failed += 1
-            say(f"FAILED {label}: {exc}", error=True)
+            _say(f"FAILED {label}: {exc}", error=True)
             continue
         except OSError as exc:
             failed += 1
-            say(f"FAILED {label}: cannot write to raw/: {exc.strerror}", error=True)
+            _say(f"FAILED {label}: cannot write to raw/: {exc.strerror}", error=True)
             continue
         saved += 1
         names[document.name] = label
-        say(f"{result.action} {result.path.relative_to(ROOT)} <- {label}")
+        _say(f"{result.action} {result.path.relative_to(ROOT)} <- {label}")
         if result.archived:
-            say(f"  previous version kept in {result.archived.relative_to(ROOT)}")
+            _say(f"  previous version kept in {result.archived.relative_to(ROOT)}")
         if result.previous_origin:
-            say(f"  warning: the previous version came from {result.previous_origin}", error=True)
+            _say(f"  warning: the previous version came from {result.previous_origin}", error=True)
         for warning in result.warnings:
-            say(f"  warning: {warning}", error=True)
+            _say(f"  warning: {warning}", error=True)
 
-    say(f"{saved} ingested, {failed} failed, {unread} skipped")
+    _say(f"{saved} ingested, {failed} failed, {unread} skipped")
     if failed or unread:
-        say(f"to have the unprocessed information considered, {io.MD_HINT}", error=True)
+        _say(f"to have the unprocessed information considered, {io.MD_HINT}", error=True)
     return 1 if failed else 0
 
 
@@ -148,6 +156,46 @@ def _ingest_all(args: argparse.Namespace) -> int:
         )
         return 2
     return _ingest(args, args.github_user, args.docs, webs)
+
+
+# ── Rendering ────────────────────────────────────────────────────────────────
+
+
+def _render_pdf(args: argparse.Namespace) -> int:
+    """Returns 0 if the PDF was written, 1 if it could not be, 2 for usage errors."""
+    source = Path(args.markdown)
+    out = Path(args.out) if args.out else None
+    if source.suffix.lower() != ".md" or (out and out.suffix.lower() != ".pdf"):
+        print("[cv] error: the input must be a .md file and --out a .pdf file", file=sys.stderr)
+        return 2
+    try:
+        from scripts import render_pdf
+        from scripts.lib import mdparse
+    except ModuleNotFoundError as exc:
+        return _missing_dependency(exc)
+    except OSError as exc:  # WeasyPrint could not load Pango or another system library
+        print(
+            f"[cv] missing system library: {exc}\n[cv] run: sudo apt install libpango-1.0-0 "
+            "libpangoft2-1.0-0 libharfbuzz-subset0 fonts-liberation",
+            file=sys.stderr,
+        )
+        return 2
+
+    try:
+        result = render_pdf.render_pdf(source, out)
+    except mdparse.CvFormatError as exc:
+        for problem in exc.problems:
+            _say(f"{source}:{problem.line}: {problem.message}", error=True)
+        _say(f"FAILED {source}: not a valid cv.md; see docs/CV_FORMAT.md", error=True)
+        return 1
+    except render_pdf.RenderError as exc:
+        _say(f"FAILED {source}: {exc}", error=True)
+        return 1
+    except OSError as exc:
+        _say(f"FAILED {exc.filename or source}: {exc.strerror}", error=True)
+        return 1
+    _say(f"wrote {result.path} ({result.pages} page{'s' if result.pages != 1 else ''})")
+    return 0
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -203,14 +251,9 @@ def build_parser() -> argparse.ArgumentParser:
 
     # ── Rendering (Phase 2) ───────────────────────────────────────────────────
     sp = sub.add_parser("render-pdf", help="cv.md -> cv.pdf (ATS-friendly)")
-    sp.add_argument("markdown")
-    sp.add_argument("--out")
-    sp.set_defaults(func=_stub("render-pdf"))
-
-    sp = sub.add_parser("render-docx", help="cv.md -> cv.docx")
-    sp.add_argument("markdown")
-    sp.add_argument("--out")
-    sp.set_defaults(func=_stub("render-docx"))
+    sp.add_argument("markdown", help="CV in the format of docs/CV_FORMAT.md")
+    sp.add_argument("--out", metavar="PDF", help="output file (default: next to the .md)")
+    sp.set_defaults(func=_render_pdf)
 
     # ── ATS validation (Phase 5) ──────────────────────────────────────────────
     sp = sub.add_parser("ats-check", help="Keyword coverage and structure checks")

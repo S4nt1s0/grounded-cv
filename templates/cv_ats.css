@@ -1,0 +1,87 @@
+/* ATS-friendly layout: one column, a common font, no tables, images, headers or footers. */
+
+@page {
+  margin: 18mm;
+}
+
+body {
+  margin: 0;
+  color: #111;
+  font-family: "Liberation Sans", Arial, Helvetica, sans-serif;
+  font-size: 10.5pt;
+  /* No ligatures or automatic hyphens: the extracted text must match the source. */
+  font-variant-ligatures: none;
+  hyphens: none;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+  text-align: left;
+}
+
+h1, h2, h3, p, ul {
+  margin: 0;
+}
+
+h1 {
+  font-size: 20pt;
+  line-height: 1.2;
+}
+
+h2 {
+  margin-top: 12pt;
+  margin-bottom: 5pt;
+  padding-bottom: 2pt;
+  border-bottom: 0.75pt solid #555;
+  font-size: 13pt;
+}
+
+h3 {
+  margin-top: 8pt;
+  font-size: 11pt;
+}
+
+h2 + h3 {
+  margin-top: 0;
+}
+
+/* A heading never stays alone at the bottom of a page. */
+h1, h2, h3, .meta {
+  break-after: avoid;
+}
+
+.headline {
+  margin: 1pt 0 4pt;
+  font-size: 12pt;
+}
+
+.contact, .link, .meta {
+  font-size: 10pt;
+}
+
+.meta {
+  color: #444;
+}
+
+.paragraph, li {
+  orphans: 2;
+  widows: 2;
+}
+
+ul {
+  margin-top: 2pt;
+  padding-left: 14pt;
+  list-style-type: disc;
+}
+
+li {
+  margin-bottom: 2pt;
+}
+
+a {
+  color: inherit;
+  text-decoration: none;
+}
+
+/* Here the URL is not visible, so the reader needs to see that there is a link. */
+.paragraph a, .bullet a {
+  text-decoration: underline;
+}
