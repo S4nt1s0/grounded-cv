@@ -19,8 +19,8 @@ One command, `/cv`, does both.
 ## Status
 
 **Phases 0 (scaffolding), 1 (ingestion), 2 (PDF rendering), 3 (profile and fit analysis), 4 (CV and
-cover letter), 5 (ATS review) and 6 (report with an action plan) complete.** The intermediate CV format is documented in
-[`docs/CV_FORMAT.md`](docs/CV_FORMAT.md).
+cover letter), 5 (ATS review), 6 (report with an action plan) and 7 (changes on request) complete.** The intermediate
+CV format is documented in [`docs/CV_FORMAT.md`](docs/CV_FORMAT.md).
 
 ## Getting started
 
@@ -206,6 +206,28 @@ Set `hours_per_week` in `config.yaml`, or you are asked. Prices are the ones sho
 role. It only reads, and has no access to your files. A hook blocks any request that holds your name, contact
 details or employers, as they are written in your profile. Company names of the offers are searched.
 
+## Asking for changes
+
+Read the report and the PDFs, and then ask for what you want to change, in either CV or in the letter:
+
+```
+/cv-edit <company-role> in cv_ats, remove Projects, shorten the summary and use a smaller font
+/cv-edit <company-role> undo the last change
+```
+
+After `/cv`, you can also just say it in the chat.
+
+- **Content:** shorten, remove, reorder, reword, or bring back something from your profile. If you ask for something new,
+  Claude asks whether it is true and adds it first to your profile, with your approval. It does not write what is not true.
+- **Look:** font, size, spacing, margins, color and centered header. There is always one column, and no photos or
+  tables, because an ATS may not read them. The options are in [`docs/CV_FORMAT.md`](docs/CV_FORMAT.md).
+- **Undo:** each version is kept in `work/versions/`.
+- **Preferences:** if a change suits every CV, you are asked whether to apply it to the next ones. They are kept in
+  `candidates/<id>/preferences.md`, which you can edit.
+
+Each request is recorded in `work/edits.md`. After using it with several offers, `/cv-edit --review` looks for what
+repeats, such as exaggerated sentences, and proposes how to improve the skills. Nothing changes without your approval.
+
 ## Where everything is
 
 ```
@@ -228,7 +250,7 @@ python cv.py render-pdf path/to/cover_letter.md
 An existing PDF with the same name is replaced. The result has one column and selectable text,
 with the content exactly as written in the `.md` file. If the file does not follow
 [`docs/CV_FORMAT.md`](docs/CV_FORMAT.md), nothing is generated and every problem is listed with
-its line number. To change the CV, edit the `.md` file and render it again.
+its line number. To change the CV, ask for it with `/cv-edit`, or edit the `.md` file and render it again.
 
 WeasyPrint needs some system libraries and the Liberation fonts. On Kali or Debian:
 

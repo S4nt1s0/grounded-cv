@@ -34,10 +34,26 @@ region: eu
 | `region` | yes | `eu` (A4 page) or `us` (Letter page) |
 | `headline`, `phone`, `location` | no | |
 | `links` | no | each one needs `label` and a complete http/https `url` |
+| `style` | no | look of the PDF, see below |
+| `omit` | no | `experience`, `education` or both, separated by a comma: required sections that the candidate wants to leave out |
 
 - Do not leave empty keys: remove them.
 - Quote values that contain ` #` or start with `&`, `*` or `!`; YAML would drop part of them.
   Comments are only allowed on their own line.
+
+### `style`
+
+Every key is optional. Without them, the PDF has its normal look. It never changes the text, and there is always one column.
+
+```yaml
+style:
+  font: serif          # sans (normal) | serif
+  size: 10             # 9 to 12 points, of the text; headings change in proportion. Normal: 10.5
+  spacing: compact     # compact | normal | relaxed
+  margins: 15          # 10 to 25 millimeters. Normal: 18
+  header: center       # left (normal) | center: name and contact details
+  accent: "#1F4E8C"    # color of the name and the section titles, in quotes, dark enough to be read
+```
 
 ## 2. Sections (`##`)
 

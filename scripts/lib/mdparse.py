@@ -22,6 +22,14 @@ DOCUMENTS = ("cv", "letter")
 LETTER_KEYS = ("date", "recipient", "subject")  # printed in this order, before the text
 LANGS = ("en", "es")
 REGIONS = ("eu", "us")
+# Optional look of the PDF: a closed list, so that the text always stays readable and in one column.
+STYLE_CHOICES = {
+    "font": ("sans", "serif"),
+    "spacing": ("compact", "normal", "relaxed"),
+    "header": ("left", "center"),
+}
+STYLE_RANGES = {"size": (9, 12, "points"), "margins": (10, 25, "millimeters")}
+STYLE_KEYS = (*STYLE_CHOICES, *STYLE_RANGES, "accent")
 DASH = " — "
 
 SECTION_TITLES = {
@@ -58,6 +66,8 @@ PRESENT = {"en": "Present", "es": "Actualidad"}
 DATE_RE = re.compile(r"([0-9]{4})(?:-(0[1-9]|1[0-2]))?")
 EMAIL_RE = re.compile(r"[^\s@<>|]+@[^\s@<>|]+\.[^\s@<>|]+")
 
+_NUMBER_RE = re.compile(r"[0-9]{1,2}(?:\.[0-9])?")
+_COLOR_RE = re.compile(r"#[0-9A-Fa-f]{6}")
 _HEADING_RE = re.compile(r"(#{1,6})[ \t]+(.+)")
 _LINK_TEXT_RE = re.compile(r"\[((?:\\.|[^\[\]\\])*)\]\(", re.DOTALL)
 _LINK_URL_RE = re.compile(r"([^\s()]*)\)")
@@ -106,6 +116,7 @@ class CvDocument:
     region: str
     blocks: list[Block]
     kind: str = "cv"  # one of DOCUMENTS
+    style: dict[str, str] = field(default_factory=dict)  # checked values of STYLE_KEYS
 
 
 @dataclass(frozen=True, order=True)
@@ -177,6 +188,13 @@ def lossy_yaml(text: str) -> Iterator[tuple[int, str]]:
                 )
 
 
+def _contrast_with_white(color: str) -> float:
+    """Contrast ratio of a #RRGGBB color with the page, as WCAG defines it."""
+    channels = [int(color[i : i + 2], 16) / 255 for i in (1, 3, 5)]
+    linear = [c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4 for c in channels]
+    return 1.05 / (0.2126 * linear[0] + 0.7152 * linear[1] + 0.0722 * linear[2] + 0.05)
+
+
 @dataclass
 class _OpenBlock:
     """A paragraph or bullet that the following lines may continue."""
@@ -195,6 +213,8 @@ class _Parser:
         self.blocks: list[Block] = []
         self.name = self.lang = self.region = ""
         self.kind = "cv"
+        self.style: dict[str, str] = {}
+        self.omitted: tuple[str, ...] = ()
 
     def error(self, line: int, message: str) -> None:
         self.problems.append(Problem(line, message))
@@ -218,7 +238,7 @@ class _Parser:
             self._body(end + 1)
         if self.problems:
             raise CvFormatError(self.problems)
-        return CvDocument(self.name, self.lang, self.region, self.blocks, self.kind)
+        return CvDocument(self.name, self.lang, self.region, self.blocks, self.kind, self.style)
 
     # ── YAML header ──────────────────────────────────────────────────────────
 
@@ -242,9 +262,12 @@ class _Parser:
         fields = self._mapping(
             root,
             required=("name", "email", "lang", "region"),
-            optional=("document", "headline", "phone", "location", "links", *LETTER_KEYS),
+            optional=("document", "headline", "phone", "location", "links", "style", "omit",
+                      *LETTER_KEYS),
         )
-        values = {k: self._scalar(k, node) for k, node in fields.items() if k != "links"}
+        values = {k: self._scalar(k, node) for k, node in fields.items() if k not in ("links", "style")}
+        if "style" in fields:
+            self._style(fields["style"])
         for key, allowed in (("document", DOCUMENTS), ("lang", LANGS), ("region", REGIONS)):
             if values.get(key) and values[key] not in allowed:
                 self.error(self._line(fields[key]), f"'{key}' must be {' or '.join(allowed)}")
@@ -258,6 +281,8 @@ class _Parser:
             for key in LETTER_KEYS:
                 if key in fields:
                     self.error(self._line(fields[key]), f"'{key}' needs 'document: letter'")
+        if values.get("omit"):
+            self._omit(values["omit"], self._line(fields["omit"]))
 
         self.name = values.get("name") or ""
         self.lang = values.get("lang") or ""
@@ -310,6 +335,41 @@ class _Parser:
         else:
             return re.sub(r"[ \t]+", " ", unicodedata.normalize("NFC", node.value)).strip()
         return None
+
+    def _style(self, node: yaml.Node) -> None:
+        if not isinstance(node, yaml.MappingNode):
+            self.error(self._line(node), "'style' must hold 'key: value' lines")
+            return
+        for key, child in self._mapping(node, required=(), optional=STYLE_KEYS).items():
+            value = self._scalar(key, child)
+            if value is None:
+                continue
+            message = None
+            if key in STYLE_CHOICES:
+                if value not in STYLE_CHOICES[key]:
+                    message = f"'{key}' must be {' or '.join(STYLE_CHOICES[key])}"
+            elif key in STYLE_RANGES:
+                low, high, unit = STYLE_RANGES[key]
+                if not _NUMBER_RE.fullmatch(value) or not low <= float(value) <= high:
+                    message = f"'{key}' must be a number from {low} to {high} ({unit})"
+            elif not _COLOR_RE.fullmatch(value):
+                message = "'accent' must be a color in quotes, e.g. \"#1F4E8C\""
+            elif _contrast_with_white(value) < 4.5:
+                message = f"'accent' {value} is too light to be read on white; use a darker color"
+            if message:
+                self.error(self._line(child), message)
+            else:
+                self.style[key] = value
+
+    def _omit(self, value: str, line: int) -> None:
+        """Required sections that the candidate decided to leave out."""
+        names = tuple(name.strip() for name in value.split(","))
+        if self.kind == "letter":
+            self.error(line, "'omit' is only for a CV")
+        elif any(name not in REQUIRED_SECTIONS for name in names):
+            self.error(line, f"'omit' only accepts {' and '.join(REQUIRED_SECTIONS)}")
+        else:
+            self.omitted = names
 
     def _links(self, node: yaml.Node) -> None:
         if not isinstance(node, yaml.SequenceNode) or not node.value:
@@ -367,7 +427,10 @@ class _Parser:
         self._close()
         self._check_section_content()
         for key in REQUIRED_SECTIONS:
-            if key not in self.seen:
+            if key in self.omitted:
+                if key in self.seen:
+                    self.error(1, f"'omit' has '{key}', and the section is in the document")
+            elif key not in self.seen:
                 titles = SECTION_TITLES[key]
                 expected = titles.get(self.lang) or titles["en"]
                 self.error(len(self.lines), f"missing required section '## {expected[0]}'")

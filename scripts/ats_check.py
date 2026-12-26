@@ -16,7 +16,7 @@ from pathlib import Path
 from scripts import fit_score
 from scripts.lib import io, mdparse
 
-ORIGINAL, REVISED = "cv", "cv_ats"
+ORIGINAL, REVISED, LETTER = "cv", "cv_ats", "cover_letter"
 REPORT = "ats_report.md"
 START, END = "<!-- ats:start -->", "<!-- ats:end -->"
 
@@ -42,6 +42,7 @@ class Result:
     versions: list[Version]
     block: str
     report_filled: bool
+    warnings: list[str] = field(default_factory=list)
 
 
 def _fold(text: str) -> str:
@@ -86,6 +87,29 @@ def _read(directory: Path, stem: str) -> Version:
     return Version(path.name, text, len(pages))
 
 
+def unsupported(offer: fit_score.Offer) -> dict[str, str]:
+    """Words of the offer that only belong to requirements the profile does not meet -> requirement."""
+    lacking = [req for req in offer.requirements if req.status in ("missing", "unknown")]
+    others = [req for req in offer.requirements if req not in lacking]
+    keywords = [text for text, _ in offer.lists["keywords"]]
+    found: dict[str, str] = {}
+    for req in lacking:
+        for word in (req.name, *keywords):
+            shared = any(contains(f"{other.name}\n{other.quote}", word) for other in others)
+            if contains(f"{req.name}\n{req.quote or ''}", word) and not shared:
+                found.setdefault(word, req.name)
+    return found
+
+
+def _letter(directory: Path) -> str:
+    """Paragraphs of the letter, or nothing: its subject may name the role, which claims nothing."""
+    try:
+        document = mdparse.parse_file(directory / f"{LETTER}.md")
+    except (FileNotFoundError, mdparse.CvFormatError):
+        return ""
+    return "\n".join(block.text for block in document.blocks if block.kind == "paragraph")
+
+
 def _table(rows: list[list[str]]) -> list[str]:
     head, *body = ["| " + " | ".join(row) + " |" for row in rows]
     return [head, "|" + "---|" * len(rows[0]), *body]
@@ -125,9 +149,18 @@ def run(directory: Path, root: Path) -> Result:
     for version in versions:
         version.found = {keyword: contains(version.text, keyword) for keyword in keywords}
 
+    texts = {version.name: version.text for version in versions}
+    texts[f"{LETTER}.md"] = _letter(directory)
+    warnings = [
+        f"{name} says {word!r}, and the profile does not meet {requirement!r}: read that sentence"
+        for word, requirement in unsupported(checked.offer).items()
+        for name, text in texts.items()
+        if contains(text, word)
+    ]
+
     block = render(versions, keywords)
     report = directory / REPORT
     filled = report.is_file()
     if filled:
         fit_score.fill(report, block, START, END)
-    return Result(versions, block, filled)
+    return Result(versions, block, filled, warnings)

@@ -3,7 +3,7 @@ import pytest
 
 import cv
 from scripts import ats_check, render_pdf
-from tests.test_fit_score import DEGREE, POSTGRES, REDIS, app  # noqa: F401 (app is a fixture)
+from tests.test_fit_score import DEGREE, POSTGRES, REDIS, app, req  # noqa: F401 (app is a fixture)
 
 CV = """---
 name: Jane Doe
@@ -105,3 +105,20 @@ def test_the_offer_must_be_valid(application, capsys):
     path.write_text(path.read_text().replace("- Kafka", "- Not in the offer"))
     assert command() == 1
     assert "run fit-score" in capsys.readouterr().err
+
+
+def test_what_the_profile_lacks_is_warned_about(application, app, capsys):  # noqa: F811
+    app(POSTGRES, req("Rust", status="missing"), DEGREE, keywords=["PostgreSQL", "Rust"])
+    letter = application.directory / "cover_letter.md"
+    letter.write_text(
+        "---\ndocument: letter\nname: Jane Doe\nemail: jane.doe@example.com\nlang: en\n"
+        "region: eu\nsubject: Rust Engineer\n---\nI moved a service to PostgreSQL.\n"
+    )
+    application("cv", "PostgreSQL")
+    assert command() == 0
+    assert "warning" not in capsys.readouterr().err
+    application("cv", "Rust")
+    letter.write_text(letter.read_text() + "\nI also write Rust.\n")
+    assert command() == 0  # only a hint: a literal search does not prove an invention
+    err = capsys.readouterr().err
+    assert "cv.pdf says 'Rust'" in err and "cover_letter.md says 'Rust'" in err

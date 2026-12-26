@@ -12,11 +12,11 @@ cover letter is asked for (and in English when English is asked for).
 
 ## Project state
 
-Phases 0 (scaffolding), 1 (ingestion), 2 (rendering), 3A (profile), 3B (fit analysis), 4 (generation of the
-CV and the cover letter), 5 (ATS review) and 6 (report with an action plan) are done, and `/cv` runs them all
-in one go. Next: Phase 7, polish. Output is PDF only, no DOCX. The roadmap, decisions and pending work are in
-`docs/PLAN.md`, which is **local only** (gitignored): read it if present, update it when closing a phase, and
-never commit it.
+Phases 0 (scaffolding), 1 (ingestion), 2 (rendering), 3A (profile), 3B (fit analysis), 4 (generation of the CV
+and the cover letter), 5 (ATS review), 6 (report with an action plan) and 7 (changes on request) are done. `/cv`
+runs 1 to 6 in one go. There is no next phase planned. Output is PDF only, no DOCX. The roadmap, decisions and
+pending work are in `docs/PLAN.md`, which is **local only** (gitignored): read it if present, update it when
+closing a phase, and never commit it.
 
 ## Commands
 
@@ -33,6 +33,7 @@ python cv.py fit-score --application ID
 python cv.py render-pdf examples/cv.example.md [--out FILE.pdf]
 python cv.py ats-check --application ID [--text]
 python cv.py report-pdf --application ID
+python cv.py versions --application ID --document cv|cv_ats|cover_letter [--save | --restore N]
 python -m tests.demo_raw [--changed]         # fictitious candidates/demo/raw/, to try /cv-profile
 ```
 
@@ -62,11 +63,15 @@ if the user asks for it.
 The CV is reviewed for ATS with the `/cv-ats <application>` skill, which keeps `cv.md` and writes a second
 version, `cv_ats.md`. `ats-check` looks for the `keywords` of `offer.yaml` in the text of `cv.pdf` and
 `cv_ats.pdf`, prints both, and writes the result in `ats_report.md` if it exists. It fails if a PDF does not
-hold the text of its `.md`.
+hold the text of its `.md`, and warns if a CV or the letter names something of a `missing` or `unknown`
+requirement.
 
 The action plan is made with the `/cv-plan <application> [--hours N]` skill. `report-pdf` checks `action_plan.yaml`,
 calculates its costs and hypothetical score, and joins it with both reports in `report.pdf`. Without a plan or
 an ATS review, it leaves that section out with a warning. `hours_per_week` of `config.yaml` is optional.
+
+**Changes:** `/cv-edit <application> [document] [change]`, or just asking for it, changes the content or the look of either
+CV or the letter. `/cv-edit --review` reads the changes of every application and proposes improvements to the skills.
 
 `render-pdf` accepts `cv.md`, `cv_ats.md` and `cover_letter.md`. It writes next to the `.md`, or in
 `applications/<id>/` if the `.md` is in its `work/`, unless `--out` is given, and replaces an existing PDF.
@@ -79,7 +84,7 @@ fonts-liberation`.
 - `scripts/ingest_{github,doc,web}.py`: each returns a `RawDocument`.
 - `scripts/lib/io.py`: configuration, text cleaning, and the only writer of `raw/`.
 - `.claude/skills/cv/SKILL.md`: the whole flow. It only holds the order and when to ask; the rules of each
-  stage are in the other skills, which it reads. The only one that Claude may start by itself.
+  stage are in the other skills, which it reads. Claude may start by itself only this one and `cv-edit`.
 - `.claude/skills/cv-profile/SKILL.md`: builds the profile from `raw/` (extraction, translation,
   checking that each section supports its claim, questions to the user).
 - `scripts/lib/profile.py`: deterministic checks of the profile, and the only writer of `profile.yaml`.
@@ -98,6 +103,8 @@ fonts-liberation`.
 - `.claude/hooks/web_guard.py`: hook of `cv` and `cv-plan`. Blocks the web to anyone else, any other agent, and any
   request with the name, contact or employers of a candidate. It is a hook because an agent inherits the
   `disallowed-tools` of the skill that starts it.
+- `.claude/skills/cv-edit/SKILL.md`: changes a document on request, records it, and learns from it.
+- `scripts/versions.py`: numbered copies of a document before each change. Never replaces or deletes one.
 - `scripts/action_plan.py`: checks the plan, and calculates costs and effect with the rubric of `fit_score.py`.
 - `scripts/report.py` + `templates/report.{html,css}`: join the reports, without rewriting them, in a PDF.
 - `scripts/lib/mdparse.py`: strict parser of `cv.md` and `cover_letter.md` (format in
@@ -156,6 +163,9 @@ The folder holds only the PDFs: `cv.pdf`, `cv_ats.pdf`, `cover_letter.pdf` and `
   the validator). At most 5 actions of short term (3 weeks) and 4 of medium term (26), a `free` and an `optimal`
   plan with a calendar by weeks, and `limits` for what cannot be closed. It holds no totals or score. A price without
   `checked_on` is an estimate, and is shown as such.
+- **`edits.md`:** written by `cv-edit`: each request, before, after, and its cause. **`versions/`:** `cv.001.md`...
+- **`candidates/<id>/preferences.md`:** look, length, tone and selection for every new document. Never facts. Written by
+  `cv-edit`, only if the user agrees.
 - **`report.pdf`** (in the folder above): generated by `report-pdf`; never edited.
 
 **Score** (constants at the top of `scripts/fit_score.py`):
@@ -180,7 +190,8 @@ Full reference: `docs/CV_FORMAT.md`. Examples: `examples/cv.example.md` and
 (Experience and Education are required), `### Role — Company` entries with an optional `<!-- location |
 start | end -->` line, and `- ` bullets. Anything not in the reference is an error:
 `mdparse.CvFormatError.problems` lists every `Problem(line, message)`, and no PDF is written. A letter
-has `document: letter` in its header, and only paragraphs.
+has `document: letter` in its header, and only paragraphs. `style` (font, size, spacing, margins, header, accent) and `omit`
+are optional; without `style` the look does not change.
 
 ## Rules
 
@@ -190,6 +201,7 @@ has `document: letter` in its header, and only paragraphs.
 - Never write `profile.yaml` directly; hand edits are for the user. The validator does not prove that a
   section supports a claim: read it.
 - Never set or adjust a score by hand, nor score personal traits. Never give an "ATS score".
+- A new fact goes first to the profile, with `user` as its source, and then to a document. Never the other way round.
 - `cv-ats` never changes `cv.md`. A keyword that the profile does not support is reported, never added.
 - A CV or a letter only selects, orders and rewords facts of the profile. Never claim a requirement that is
   missing or unknown; if it is partial, state only the fact.
