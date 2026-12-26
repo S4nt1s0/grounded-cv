@@ -10,8 +10,10 @@ reasoning is done by Claude inside Claude Code (skills + scripts); the determini
 1. **Canonical profile** (`candidates/<id>/profile.yaml`): built once by aggregating all
    your sources. It is the single source of truth. **Nothing that is not in it may appear
    in a CV** (anti-hallucination guardrail).
-2. **Per offer**: `/cv-analyze` produces the fit dossier (1–10 score, gaps, role info,
-   interview prep) and `/cv-optimize` generates the tailored CV plus cover letter.
+2. **Per offer**: the fit dossier (1–10 score, gaps, role info, interview prep), and the tailored CV
+   plus cover letter.
+
+One command, `/cv`, does both.
 
 ## Status
 
@@ -27,6 +29,30 @@ pip install -r requirements.txt
 cp config.example.yaml config.yaml   # config.yaml is personal (gitignored)
 python cv.py --help
 ```
+
+## Everything in one go
+
+Put your documents (old CV, LinkedIn PDF or ZIP, certificates, `additional_info.md`) in `inputs/`, open
+Claude Code in this folder, and give it the offer. The first time, add your GitHub user and webs if you want:
+
+```
+/cv https://example.com/jobs/123 --github octocat --webs https://example.com
+```
+
+Claude ingests your sources, builds your profile, analyzes the offer, and writes the CV and the cover letter
+as PDF. It only stops to solve doubts about your profile, to have it approved, and to ask whether you would
+relocate if the offer requires it. The next times, the offer is enough, and the profile is reused:
+
+```
+/cv https://example.com/jobs/456
+/cv path/to/offer.pdf --lang es
+```
+
+If something in `inputs/` changed, the profile is updated first. Set `candidate` in `config.yaml` to the id
+you want for yourself.
+
+The sections below explain each part, and how to run it separately: to correct the profile, to analyze an
+offer without generating a CV, or to write the CV again in another language.
 
 ## Ingesting your sources
 

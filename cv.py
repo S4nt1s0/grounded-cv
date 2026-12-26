@@ -3,7 +3,8 @@
 
 Dispatches to the scripts under scripts/ (ingestion, scoring, rendering, ATS
 validation). The reasoning work (building the profile, analyzing the offer, writing
-the CV) is done by the Claude Code skills (cv-profile, cv-analyze, cv-optimize), not by this CLI.
+the CV) is done by the Claude Code skills (cv, which runs cv-profile, cv-analyze and
+cv-optimize), not by this CLI.
 
 Ingestion (Phase 1), rendering (Phase 2), the profile checks (Phase 3A) and the fit score
 (Phase 3B) are implemented; the other subcommands are stubs until their phase.
