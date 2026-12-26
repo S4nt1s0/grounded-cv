@@ -13,9 +13,9 @@ cover letter is asked for (and in English when English is asked for).
 ## Project state
 
 Phases 0 (scaffolding), 1 (ingestion) and 2 (rendering) are done; the other `cv.py` commands are
-stubs. `cv.md` is rendered to PDF only; there is no DOCX output. The roadmap, decisions and pending work are
-in `docs/PLAN.md`, which is **local only** (gitignored): read it if present, update it when closing
-a phase, and never commit it.
+stubs. `cv.md` is rendered to PDF only; there is no DOCX output. The roadmap, decisions and
+pending work are in `docs/PLAN.md`, which is **local only** (gitignored): read it if present,
+update it when closing a phase, and never commit it.
 
 ## Commands
 
@@ -28,8 +28,12 @@ python cv.py render-pdf examples/cv.example.md [--out FILE.pdf]
 ```
 
 `ingest` needs at least one source. Exit codes: 0 ok, 1 some source failed (the others are still
-saved) or the CV could not be rendered, 2 usage, configuration or dependency error. `config.yaml` is optional (`config.example.yaml`).
-`GITHUB_TOKEN` is optional and read only from the environment.
+saved) or the CV could not be rendered, 2 usage, configuration or dependency error. `config.yaml` is
+optional (`config.example.yaml`). `GITHUB_TOKEN` is optional and read only from the environment.
+
+`render-pdf` writes next to the `.md` unless `--out` is given, and replaces an existing PDF. System
+packages on Kali/Debian: `sudo apt install libpango-1.0-0 libpangoft2-1.0-0 libharfbuzz-subset0
+fonts-liberation`.
 
 ## Code map
 
@@ -58,6 +62,28 @@ saved) or the CV could not be rendered, 2 usage, configuration or dependency err
 - **Reference to a fact:** `<file>@<first 8 of content_sha256>#<section>`.
 - **Ingesting again:** same body, file untouched; changed body, the old version moves to
   `raw/archive/<file stem>.<hash8>.md`.
+
+## `cv.md` format
+
+Example: `examples/cv.example.md`. Full reference with every accepted title: `docs/CV_FORMAT.md`.
+
+- **Header** between `---` lines. Required: `name`, `email`, `lang` (`en` | `es`), `region` (`eu` =
+  A4 | `us` = Letter). Optional: `headline`, `phone`, `location`, `links` (list of `label` + http/https
+  `url`). No empty keys and no comments after a value.
+- **Sections** (`##`), titled in the language of `lang`. Experience and Education are required;
+  Summary, Skills, Projects, Certifications and Languages are optional. Any order is accepted and
+  kept; none can be repeated or empty.
+- **Summary:** one paragraph. **Skills, Certifications, Languages:** `- ` bullets only.
+- **Entries** in Experience and Education: `### Role — Company`, with exactly one ` — `. In
+  Projects: `### Name`. Then, both optional and in this order:
+  - `<!-- location: X | start: YYYY-MM | end: present -->`. Every key is optional and is printed;
+    dates are `YYYY-MM` or `YYYY`, and only `end` accepts `present`. Projects only accept `url`.
+  - `- ` bullets. No paragraphs.
+- **Inline:** `**bold**`, `[text](url)` (http, https, mailto) and `\` to escape punctuation.
+- **Errors:** `mdparse.CvFormatError.problems` lists every `Problem(line, message)`; the CLI prints
+  `file:line: message` and writes no PDF. Errors include unknown or repeated keys and sections, wrong
+  language, invalid dates, emails or URLs, invisible characters, and any other Markdown (tables,
+  images, italics, code, quotes, numbered or nested lists). HTML is printed as literal text.
 
 ## Rules
 
