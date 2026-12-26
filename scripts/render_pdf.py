@@ -56,8 +56,8 @@ def html_to_pdf(html: str) -> tuple[bytes, int]:
 
 
 def render_pdf(source: Path, out: Path | None = None) -> RenderResult:
-    """Render `source` next to it, or to `out`. Nothing is written if it is not valid."""
-    out = out or source.with_suffix(".pdf")
+    """Render `source` to `out`, or to its default place (`io.pdf_path`). Nothing is written if it is not valid."""
+    out = out or io.pdf_path(source)
     data, pages = html_to_pdf(build_html(mdparse.parse_file(source)))
     io.write_atomic(out, data)
     return RenderResult(out, pages)

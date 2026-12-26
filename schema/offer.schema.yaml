@@ -1,5 +1,5 @@
 # ─────────────────────────────────────────────────────────────────────────────
-# offer.schema.yaml — shape of an assessed offer (applications/<id>/offer.yaml)
+# offer.schema.yaml — shape of an assessed offer (applications/<id>/work/offer.yaml)
 #
 # The cv-analyze skill writes it from offer.md and the profile. scripts/fit_score.py validates it
 # and calculates the score: python cv.py fit-score --application <id>. It holds no score: Claude

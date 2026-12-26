@@ -4,6 +4,9 @@
 # profile.yaml live.
 candidate: default
 
+# Hours a week for the action plan (/cv-plan). Without it, you are asked each time.
+# hours_per_week: 10
+
 # GitHub: the token does NOT go here. Use the GITHUB_TOKEN environment variable to
 # include your private repos and raise the API limit (optional; without it, public repos only
 # and 60 req/h). See README.md.

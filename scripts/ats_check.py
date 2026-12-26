@@ -14,7 +14,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from scripts import fit_score
-from scripts.lib import mdparse
+from scripts.lib import io, mdparse
 
 ORIGINAL, REVISED = "cv", "cv_ats"
 REPORT = "ats_report.md"
@@ -62,7 +62,7 @@ def _read(directory: Path, stem: str) -> Version:
     from pdfminer.pdfparser import PDFSyntaxError
     from pdfplumber.utils.exceptions import PdfminerException
 
-    source, path = directory / f"{stem}.md", directory / f"{stem}.pdf"
+    source, path = directory / f"{stem}.md", io.pdf_path(directory / f"{stem}.md")
     for file, hint in ((source, "the cv-optimize skill writes it"), (path, "run render-pdf first")):
         if not file.is_file():
             raise AtsError(f"{file.name} does not exist; {hint}")

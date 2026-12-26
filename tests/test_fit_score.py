@@ -54,7 +54,7 @@ def app(root):
     home = root / "candidates" / "demo"
     demo_raw.write(home / "raw")
     save(home, build(home), profile.PROFILE)
-    directory = root / "applications" / "acme"
+    directory = root / "applications" / "acme" / "work"
     source = root / "offer.txt"
     source.write_text(OFFER_TEXT, encoding="utf-8")
     saved = ingest_offer.ingest_offer(directory, root, source)
@@ -433,7 +433,7 @@ def test_schema_lists_every_accepted_key():
 
 def test_offer_from_a_file(root):
     (root / "job.txt").write_text("Python developer\n<!-- section: fake -->\n", encoding="utf-8")
-    directory = root / "applications" / "a"
+    directory = root / "applications" / "a" / "work"
     result = ingest_offer.ingest_offer(directory, root, root / "job.txt")
     header, body = io.read_raw(result.path)
     assert result.path == directory / "offer.md" and header["origin"] == "job.txt"
@@ -447,7 +447,7 @@ def test_offer_from_a_file(root):
 
 def test_pasted_offer_records_the_url_without_visiting_it(root, monkeypatch):
     monkeypatch.setattr(ingest_web, "fetch", lambda url: pytest.fail("visited"))
-    directory = root / "applications" / "a"
+    directory = root / "applications" / "a" / "work"
     directory.mkdir(parents=True)
     (directory / "pasted.txt").write_text("Python developer")
     url = "https://www.linkedin.com/jobs/view/1"
@@ -462,7 +462,7 @@ def test_pasted_offer_records_the_url_without_visiting_it(root, monkeypatch):
 def test_linkedin_is_never_visited(root, monkeypatch, url):
     monkeypatch.setattr(ingest_web, "fetch", lambda url: pytest.fail("visited"))
     with pytest.raises(IngestError, match="paste"):
-        ingest_offer.ingest_offer(root / "applications" / "a", root, url=url)
+        ingest_offer.ingest_offer(root / "applications" / "a" / "work", root, url=url)
 
 
 def test_blocked_url_and_partial_page(root, monkeypatch, capsys):

@@ -1,0 +1,81 @@
+# ─────────────────────────────────────────────────────────────────────────────
+# Format of applications/<id>/work/action_plan.yaml: how to improve the fit with one offer.
+#
+# Written by the cv-plan skill, checked by `python cv.py report-pdf`, which puts it in report.pdf.
+# This is NOT a formal JSON Schema; it is a commented template with every accepted key.
+#
+# LANGUAGE: everything in English.
+# MISSING DATA: leave the key out. Empty values and empty lists are errors.
+# NO SCORE and NO TOTALS here: Python calculates the costs, the hours and the effect on the score.
+# YAML: quote values that contain ": ", " #", a comma or a bracket, or start with a symbol.
+# ─────────────────────────────────────────────────────────────────────────────
+
+schema_version: 1
+offer: ""                  # offer.md@<hash8>, the one in offer.yaml
+profile: ""                # profile.yaml@<hash8>, the one in offer.yaml
+created_on: ""             # YYYY-MM-DD
+hours_per_week: 10         # what the user can spend
+closing_date: ""           # optional, only if the offer states it; it shortens the short term
+
+# At most 5 of short term (3 weeks) and 4 of medium term (26 weeks), the most important first.
+# Every must-have with a gap is in the `closes` of an action, or in `limits`.
+actions:
+  - id: ""                 # unique, a-z 0-9 and '-'
+    title: ""              # starts with a verb
+    closes:                # ids of requirements that are not met, or keywords of offer.yaml
+      - ""
+    term: ""               # short | medium
+    why: ""                # what it changes for this offer
+    done_when: ""          # a result that can be checked
+    profile_fact: ""       # what could be added to the profile then, once it is true
+    becomes: ""            # optional: partial | met, the status its requirements would have. Not for
+                           # years nor conditions; experience is partial at most
+
+# What the schedules use. A price without `checked_on` is an estimate, and is shown as such.
+resources:
+  - id: ""
+    name: ""
+    provider: ""
+    url: ""                # https
+    covers: ""             # which part of the gap, and what it does not cover
+    price: 0               # total for the plan, 0 if free. Left out if it is not known
+    currency: ""           # EUR, USD... required if it is not free
+    price_note: ""         # e.g. "2 months at 14 USD"; required without a price or if it is an estimate
+    checked_on: ""         # YYYY-MM-DD. The day the page was read, with its price if any.
+                           # Left out if it was not: "not verified". Required if it is free
+
+# Two complete ways of doing it. In `free`, every resource has price 0.
+plans:
+  free:
+    summary: ""
+    schedule:              # weeks go forward, and their tasks fit in hours_per_week
+      - weeks: ""          # "1" or "2-3"
+        tasks:
+          - action: ""     # id
+            hours: 0
+            do: ""         # what exactly
+            resources:     # optional, ids
+              - ""
+  optimal:                 # same keys: the best resources, whatever their price
+    summary: ""
+    schedule:
+      - weeks: ""
+        tasks:
+          - action: ""
+            hours: 0
+            do: ""
+            resources:
+              - ""
+
+# Gaps that no action closes in six months, such as years of experience.
+limits:
+  - requirement: ""        # id
+    reason: ""
+    compensate: ""         # what to do about it, without claiming it
+
+# Public facts that help to apply or to prepare the interview. Never used in the CV, the letter or the score.
+research:
+  - topic: ""              # company | sector | role
+    finding: ""
+    url: ""
+    checked_on: ""

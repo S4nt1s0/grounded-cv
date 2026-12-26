@@ -1,0 +1,139 @@
+{# Every value is escaped by Jinja2. The only HTML inserted as is comes from markdown-it, with raw HTML disabled. #}
+{% macro section(item) %}
+<section>
+<h2>{{ item.title }}</h2>
+{% for piece in item.pieces %}
+<div class="prose">
+{% if piece.label %}<h3 class="label">{{ piece.label }}</h3>{% endif %}
+
+{{ piece.html }}
+</div>
+{% endfor %}
+</section>
+{% endmacro %}
+{% macro price(resource) -%}
+  {%- if resource["price"] is none %}Not known
+  {%- elif resource["price"] | float == 0 %}Free
+  {%- else %}{{ "About " if not resource["checked_on"] }}{{ resource["price"] }} {{ resource["currency"] }}{{ ", estimated" if not resource["checked_on"] }}{% endif -%}
+  {%- if resource["price_note"] %} ({{ resource["price_note"] }}){% endif -%}
+{%- endmacro %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Application report: {{ role }}{% if company %} - {{ company }}{% endif %}</title>
+<style>
+{{ css }}
+</style>
+</head>
+<body>
+<header>
+<p class="kicker">Application report</p>
+<h1>{{ role }}</h1>
+<p class="meta">{% if company %}{{ company }} | {% endif %}Assessed on {{ offer["assessed_on"] }}</p>
+</header>
+{% for warning in warnings %}
+<p class="warning">{{ warning }}</p>
+{% endfor %}
+{% for item in before %}{{ section(item) }}{% endfor %}
+{% if plan %}
+<section class="plan">
+<h2>Action plan</h2>
+<p>Short term: {{ short_weeks }} week{{ "s" if short_weeks != 1 }}{% if plan.data.get("closing_date") %}, because the offer closes on {{ plan.data.get("closing_date") }}{% endif %}. Medium term: up to six months. Calculated for {{ plan.data["hours_per_week"] }} hours a week from {{ plan.data["created_on"] }}.</p>
+<h3>Both plans at a glance</h3>
+<table class="compare">
+<tr><th></th><th>Free plan</th><th>Optimal plan</th></tr>
+<tr><th>Approach</th>{% for name in ("free", "optimal") %}<td>{{ plan.tracks[name].summary }}</td>{% endfor %}</tr>
+<tr><th>Estimated cost</th>{% for name in ("free", "optimal") %}<td>{{ plan.tracks[name].cost }}</td>{% endfor %}</tr>
+<tr><th>Hours</th>{% for name in ("free", "optimal") %}<td>{{ plan.tracks[name].hours }}, until week {{ plan.tracks[name].blocks[-1].last }}</td>{% endfor %}</tr>
+<tr><th>Score today</th><td colspan="2">{{ points(score) }}{% if score.recommendation %}, {{ score.recommendation }}{% endif %}</td></tr>
+<tr><th>After the short term *</th>{% for name in ("free", "optimal") %}<td>{{ points(plan.tracks[name].effect.short) }}</td>{% endfor %}</tr>
+<tr><th>After everything *</th>{% for name in ("free", "optimal") %}<td>{{ points(plan.tracks[name].effect.full) }}</td>{% endfor %}</tr>
+</table>
+<p class="note">* Hypothetical: the same rubric, as if the actions were finished and their results were in the profile. It is an estimate of fit, not the probability of getting an interview.</p>
+
+<h3>Actions, the most important first</h3>
+{% for term, title in (("short", "Short term"), ("medium", "Medium term")) %}
+{% set found = plan.actions | selectattr("term", "equalto", term) | list %}
+{% if found %}
+<h4>{{ title }}</h4>
+{% for action in found %}
+<div class="action">
+<p class="title">{{ action["title"] }}</p>
+<dl>
+<dt>Closes</dt><dd>{% for name in action.lists["closes"] %}{{ names.get(name, name) }}{{ "; " if not loop.last }}{% endfor %}</dd>
+<dt>Why</dt><dd>{{ action["why"] }}</dd>
+<dt>Done when</dt><dd>{{ action["done_when"] }}</dd>
+<dt>Then, in your profile</dt><dd>{{ action["profile_fact"] }}</dd>
+</dl>
+</div>
+{% endfor %}
+{% endif %}
+{% endfor %}
+
+{% for name, title in (("free", "Free plan"), ("optimal", "Optimal plan")) %}
+{% set track = plan.tracks[name] %}
+<h3>{{ title }}: calendar</h3>
+<table class="calendar">
+<thead><tr><th>When</th><th>What to do</th><th>Hours</th></tr></thead>
+{% for block in track.blocks %}
+<tbody>
+{% for task in block.tasks %}
+<tr>
+<td class="when">{% if loop.first %}{{ block.weeks }}{% endif %}</td>
+<td><strong>{% for action in plan.actions if action["id"] == task["action"] %}{{ action["title"] }}{% endfor %}.</strong> {{ task["do"] }}
+{% if task.lists.get("resources") %}
+<span class="with">With: {% for resource in plan.resources if resource["id"] in task.lists["resources"] %}<a href="{{ resource["url"] }}">{{ resource["name"] }}</a>{{ ", " if not loop.last }}{% endfor %}</span>
+{% endif %}</td>
+<td class="hours">{{ task["hours"] }}</td>
+</tr>
+{% endfor %}
+</tbody>
+{% endfor %}
+<tfoot><tr><td>Total</td><td>Cost: {{ track.cost }}</td><td class="hours">{{ track.hours }}</td></tr></tfoot>
+</table>
+{% endfor %}
+
+{% if plan.resources %}
+<h3>Resources</h3>
+<table class="resources">
+<thead><tr><th>Resource</th><th>What it covers</th><th>Price</th><th>Plan</th><th>Checked</th></tr></thead>
+{% for resource in plan.resources %}
+<tr>
+<td><a href="{{ resource["url"] }}">{{ resource["name"] }}</a><br>{{ resource["provider"] }}</td>
+<td>{{ resource["covers"] }}</td>
+<td>{{ price(resource) }}</td>
+<td>{% for name in ("free", "optimal") if resource["id"] in plan.tracks[name].uses("resources") %}{{ name }}{{ ", " if not loop.last }}{% endfor %}</td>
+<td>{{ resource["checked_on"] or "Not verified" }}</td>
+</tr>
+{% endfor %}
+</table>
+<p class="note">Prices are the ones shown on the day they were checked, and may change or not include taxes.{% if plan.tracks["optimal"].estimated_costs %} The estimated ones were not read on the page of the provider: check them before paying.{% endif %}</p>
+{% endif %}
+
+{% if plan.limits %}
+<h3>What cannot be closed in time</h3>
+{% for limit in plan.limits %}
+<div class="action">
+<p class="title">{{ names[limit["requirement"]] }}</p>
+<dl><dt>Why not</dt><dd>{{ limit["reason"] }}</dd><dt>What to do</dt><dd>{{ limit["compensate"] }}</dd></dl>
+</div>
+{% endfor %}
+{% endif %}
+</section>
+{% endif %}
+{% for item in after %}{{ section(item) }}{% endfor %}
+{% if plan and plan.research %}
+<section>
+<h2>Company, sector and role: external research</h2>
+<p class="note">From public web pages, not from the offer. It is not used in the score, the CV or the letter.</p>
+<ul>
+{% for item in plan.research %}
+<li><strong>{{ item["topic"] | capitalize }}.</strong> {{ item["finding"] }} <span class="with"><a href="{{ item["url"] }}">{{ item["url"] }}</a>, checked on {{ item["checked_on"] }}</span></li>
+{% endfor %}
+</ul>
+</section>
+{% endif %}
+{% for item in last %}{{ section(item) }}{% endfor %}
+</body>
+</html>
