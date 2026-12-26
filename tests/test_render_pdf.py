@@ -10,6 +10,7 @@ from scripts import render_pdf
 from scripts.lib import mdparse
 
 EXAMPLE = Path(cv.__file__).parent / "examples" / "cv.example.md"
+LETTER = (EXAMPLE.parent / "cover_letter.example.md").read_text(encoding="utf-8")
 SPANISH = """---
 name: Íñigo Muñoz Agüero
 headline: Ingeniero de señales
@@ -48,7 +49,9 @@ def squash(text):
     return "".join(text.split())  # line wrapping adds whitespace
 
 
-@pytest.mark.parametrize("source", [EXAMPLE.read_text(encoding="utf-8"), SPANISH], ids=["en", "es"])
+@pytest.mark.parametrize(
+    "source", [EXAMPLE.read_text(encoding="utf-8"), SPANISH, LETTER], ids=["en", "es", "letter"]
+)
 def test_pdf_text_is_complete_and_in_order(source):
     document, pdf = render(source)
     text = "\n".join(page.extract_text() for page in pdf.pages)
@@ -82,6 +85,12 @@ def test_pdf_layout(capfd):
         assert all(c["fontname"][6] == "+" for c in page.chars)
     assert pdf.metadata["Title"] == pdf.metadata["Author"] == "Jane Doe"
     assert capfd.readouterr().err == ""  # no WeasyPrint warnings about the stylesheet
+
+
+def test_letter_fits_in_one_page(capfd):
+    _, pdf = render(LETTER)
+    assert len(pdf.pages) == 1 and "Hiring Team" in pdf.pages[0].extract_text()
+    assert capfd.readouterr().err == ""
 
 
 def test_content_is_escaped():

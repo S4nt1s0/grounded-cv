@@ -4,18 +4,6 @@
 # profile.yaml live.
 candidate: default
 
-# Default language for CV generation: "es", "en", or "auto"
-# (auto = use the language detected in the offer).
-default_lang: auto
-
-# Target CV length in pages (guideline; the skill respects it based on seniority).
-target_pages: 1
-
-# Regional convention of the CV:
-#   "eu" = European style (no mandatory photo, minimal personal data)
-#   "us" = US resume style (no photo, no sensitive personal data, 1 page)
-region: eu
-
 # GitHub: the token does NOT go here. Use the GITHUB_TOKEN environment variable to
 # include your private repos and raise the API limit (optional; without it, public repos only
 # and 60 req/h). See README.md.

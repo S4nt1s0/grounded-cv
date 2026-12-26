@@ -1,4 +1,4 @@
-"""Render cv.md to a single-column PDF with selectable text (WeasyPrint + Jinja2)."""
+"""Render cv.md or cover_letter.md to a single-column PDF with selectable text (WeasyPrint + Jinja2)."""
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -56,7 +56,7 @@ def html_to_pdf(html: str) -> tuple[bytes, int]:
 
 
 def render_pdf(source: Path, out: Path | None = None) -> RenderResult:
-    """Render `source` next to it, or to `out`. Nothing is written if cv.md is not valid."""
+    """Render `source` next to it, or to `out`. Nothing is written if it is not valid."""
     out = out or source.with_suffix(".pdf")
     data, pages = html_to_pdf(build_html(mdparse.parse_file(source)))
     io.write_atomic(out, data)

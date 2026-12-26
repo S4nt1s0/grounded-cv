@@ -362,7 +362,7 @@ def _render_pdf(args: argparse.Namespace) -> int:
     except mdparse.CvFormatError as exc:
         for problem in exc.problems:
             _say(f"{source}:{problem.line}: {problem.message}", error=True)
-        _say(f"FAILED {source}: not a valid cv.md; see docs/CV_FORMAT.md", error=True)
+        _say(f"FAILED {source}: not a valid document; see docs/CV_FORMAT.md", error=True)
         return 1
     except render_pdf.RenderError as exc:
         _say(f"FAILED {source}: {exc}", error=True)
@@ -450,8 +450,8 @@ def build_parser() -> argparse.ArgumentParser:
     sp.set_defaults(func=_fit_score)
 
     # ── Rendering (Phase 2) ───────────────────────────────────────────────────
-    sp = sub.add_parser("render-pdf", help="cv.md -> cv.pdf (ATS-friendly)")
-    sp.add_argument("markdown", help="CV in the format of docs/CV_FORMAT.md")
+    sp = sub.add_parser("render-pdf", help="cv.md or cover_letter.md -> PDF (ATS-friendly)")
+    sp.add_argument("markdown", help="CV or letter in the format of docs/CV_FORMAT.md")
     sp.add_argument("--out", metavar="PDF", help="output file (default: next to the .md)")
     sp.set_defaults(func=_render_pdf)
 
