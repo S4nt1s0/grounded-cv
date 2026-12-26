@@ -1,4 +1,4 @@
-"""Shared input/output helpers for the ingestion scripts.
+"""Shared input/output helpers.
 
 Owns the `raw/` file format: a YAML header with the provenance of the content, followed by
 sections with stable identifiers. A fact is referenced as `<file>@<hash8>#<section>`, where
@@ -203,7 +203,7 @@ def _sha256(text: str) -> str:
     return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
 
-def _write_atomic(path: Path, data: bytes) -> None:
+def write_atomic(path: Path, data: bytes) -> None:
     # mkstemp creates the file with mode 0600, which os.replace preserves.
     fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=".tmp-")
     try:
@@ -258,11 +258,11 @@ def write_raw(directory: Path, doc: RawDocument) -> WriteResult:
         archive.mkdir(mode=0o700, exist_ok=True)
         archived = archive / f"{path.stem}.{old_digest[:8]}{path.suffix}"
         if not archived.exists():
-            _write_atomic(archived, path.read_bytes())
+            write_atomic(archived, path.read_bytes())
         result.action, result.archived = "updated", archived
         if old_header.get("origin") != origin:
             result.previous_origin = clean_line(old_header.get("origin", "unknown"))
 
     front = yaml.safe_dump(header, sort_keys=False, allow_unicode=True, width=1000)
-    _write_atomic(path, f"---\n{front}---\n{body}".encode("utf-8"))
+    write_atomic(path, f"---\n{front}---\n{body}".encode("utf-8"))
     return result

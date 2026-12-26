@@ -1,106 +1,96 @@
 # `cv.md` format
 
 `cv.md` is the **canonical intermediate representation** of the CV: a structured Markdown
-document that Claude generates (skill `cv-optimize`) and that the rendering scripts convert
-to PDF (ATS-friendly) and DOCX. It is hand-editable and version-friendly.
+document that Claude generates (skill `cv-optimize`) and that `python cv.py render-pdf` converts
+to an ATS-friendly PDF. It is hand-editable and version-friendly.
 
-The format is designed to be **ATS-safe**: a single column, standard section titles, no
-layout tables, and no icons for meaningful text. Metadata that should not be printed as
-regular text (dates, the location of a role) goes in **HTML comments** `<!-- ... -->`,
-which the parser reads and the human reader does not see.
+The parser (`scripts/lib/mdparse.py`) is strict. The render never adds, fixes or drops content:
+anything not described here is an error with its line number, and no PDF is written.
+Full sample: [`examples/cv.example.md`](../examples/cv.example.md).
 
-## Structure
+## 1. YAML header (required)
 
-### 1. YAML front-matter (required)
-
-Placed at the top, between `---`. Holds contact details and render metadata.
+At the top, between `---` lines:
 
 ```yaml
 ---
 name: Jane Doe
-headline: Senior Backend Engineer          # tagline under the name
-email: jane@example.com
+headline: Senior Backend Engineer
+email: jane.doe@example.com
 phone: "+34 600 000 000"
-location: Madrid, Spain
+location: Example City, Spain
 links:
-  - label: GitHub
-    url: https://github.com/janedoe
-  - label: LinkedIn
-    url: https://linkedin.com/in/janedoe
-lang: en                                    # "es" | "en" — document language
-region: eu                                  # "eu" | "us" — regional convention
+  - label: Portfolio
+    url: https://jane-doe.example.com
+lang: en
+region: eu
 ---
 ```
 
-### 2. Sections (`##` headings)
+| Key | Required | Notes |
+|---|---|---|
+| `name`, `email` | yes | |
+| `lang` | yes | `en` or `es`: language of the document |
+| `region` | yes | `eu` (A4 page) or `us` (Letter page) |
+| `headline`, `phone`, `location` | no | |
+| `links` | no | each one needs `label` and a complete http/https `url` |
 
-Order is meaningful (it is preserved in the render). Canonical titles use English as the
-internal key; the skill translates them to the chosen `lang` when writing the content, but
-the parser recognizes them by position/order, not by the exact literal. Supported sections,
-in the recommended order:
+- Do not leave empty keys: remove them.
+- Quote values that contain ` #` or start with `&`, `*` or `!`; YAML would drop part of them.
+  Comments are only allowed on their own line.
 
-1. `## Summary` — one paragraph (2–4 sentences).
-2. `## Experience` — see the sub-format below.
-3. `## Education` — same sub-format as Experience.
-4. `## Skills` — bullets grouped by category in **bold**.
-5. `## Projects` — optional.
-6. `## Certifications` — optional, bullets.
-7. `## Languages` — optional, bullets.
+## 2. Sections (`##`)
 
-### 3. Experience / Education sub-format
+Titles are written in the language of `lang` and printed as written. Sections are printed in the
+order of the file; the recommended one is the order of this table. They cannot be repeated.
 
-Each entry is an `###` with the pattern **`Role — Company`** (or `Degree — Institution`),
-followed by an HTML comment line with the metadata and then the achievement bullets:
+| Section | Titles in English | Titles in Spanish | Content |
+|---|---|---|---|
+| Summary | Summary, Professional Summary | Resumen, Resumen profesional, Perfil, Perfil profesional | one paragraph (2–4 sentences) |
+| **Experience** (required) | Experience, Work Experience, Professional Experience | Experiencia, Experiencia profesional, Experiencia laboral | entries |
+| **Education** (required) | Education | Educación, Formación, Formación académica | entries |
+| Skills | Skills, Technical Skills | Habilidades, Competencias, Aptitudes | bullets |
+| Projects | Projects | Proyectos | entries |
+| Certifications | Certifications | Certificaciones | bullets |
+| Languages | Languages | Idiomas | bullets |
+
+## 3. Entries (`###`)
 
 ```markdown
-### Senior Backend Engineer — Acme Corp
+### Senior Backend Engineer — Fictional Payments Ltd
 <!-- location: Remote | start: 2021-03 | end: present -->
-- Cut the API p99 latency by 40% by redesigning the caching layer.
-- Led the migration of 12 microservices to FastAPI with zero downtime.
-
-### Backend Engineer — Foo Inc
-<!-- location: Madrid | start: 2018-01 | end: 2021-02 -->
-- Built the ingestion pipeline that processes 5M events/day.
+- Cut the API p99 latency by **40%** by redesigning the caching layer.
 ```
 
-- `start` / `end`: `YYYY-MM` format (or `YYYY`). Use `end: present` for the current role.
-- Bullets describe **achievements with impact and metrics**, derived only from facts in the
-  `profile.yaml` (never invented).
+- **Title:** `Role — Company` or `Degree — Institution`, with exactly one ` — ` (em dash between
+  spaces). In Projects, just the name of the project.
+- **Metadata:** an optional one-line comment right after the title. It **is printed** under it.
+  - Experience and Education: `location`, `start`, `end`, all optional. Missing data is left out,
+    never invented. Dates are `YYYY-MM` or `YYYY`; `end: present` marks the current role. They are
+    printed as `03/2021 – Present | Remote` (`Actualidad` in Spanish).
+  - Projects: `url` (http/https).
+  - Values are plain text and cannot contain `|`.
+- **Bullets:** optional. They describe achievements with impact and metrics, taken only from
+  `profile.yaml`.
 
-### 4. Skills
+## 4. Text
+
+- Bullets start with `- `, without indentation. A bullet or paragraph may continue on the next
+  lines, which are joined with a space.
+- Inline format: `**bold**` and `[text](url)`, with an http, https or mailto URL (write
+  parentheses in it as `%28` and `%29`).
+- A backslash makes the next punctuation character literal: `\*`, `\_`, `\[`.
+- HTML is not interpreted: it is printed as literal text.
+- Not supported: tables, images, numbered or nested lists, italics, code, quotes, other comments,
+  and control or invisible characters.
+
+In Skills, start each bullet with its category in bold:
 
 ```markdown
-## Skills
 - **Languages:** Python, Go, SQL
-- **Frameworks:** Django, FastAPI
-- **Cloud/DevOps:** AWS, Docker, Terraform, CI/CD
 ```
 
-### 5. Projects (optional)
+## 5. PDF
 
-```markdown
-## Projects
-### project-name
-<!-- url: https://github.com/janedoe/project -->
-- What it is and which problem it solves, with the stack and the outcome.
-```
-
-### 6. Certifications / Languages (optional)
-
-```markdown
-## Certifications
-- AWS Certified Solutions Architect — Amazon (2023)
-
-## Languages
-- Spanish (native)
-- English (C1)
-```
-
-## Rules the render must enforce (later phases)
-
-- Single column; no layout tables.
-- Contact details in the document body, **not** in the PDF header/footer (ATS parsers
-  sometimes do not read header/footer).
-- Standard font; text always **selectable** (never text as an image).
-- Section keys are translated according to `lang`; the reference sample is in
-  [`examples/cv.example.md`](../examples/cv.example.md).
+One column, a common embedded font, selectable text, and contact details in the body of the
+document, not in the page header or footer.
