@@ -242,6 +242,36 @@ def test_extraction(site):
     assert not doc.partial
 
 
+@pytest.mark.parametrize(
+    ("style", "kept"),
+    [("opacity:0", False), ("font-size: 0px", False), ("opacity: 0.0;", False), ("opacity:0.8", True),
+     ("font-size:0.9em", True)],
+)
+def test_invisible_styles(site, style, kept):
+    site[1]["https://a.example/"] = reply(HTML.format(f"<p style='{style}'>marker</p>{FILLER}"))
+    assert ("marker" in web.ingest_web("https://a.example/").sections[1].text) is kept
+
+
+@pytest.mark.parametrize(
+    ("css", "kept"),
+    [
+        (".x { display: none }", False),
+        ("div > .x, .y { font-size:0 }", False),
+        (".x { position:absolute; left:-9999px }", False),
+        (".x { margin-left:-100px }", True),
+        (".x { display:none } .x.on { display:block }", True),
+        ("@media print { .x { display:none } }", True),
+        (".x::before { display:none } }} .z {", True),
+    ],
+)
+def test_hidden_by_style_sheet(site, css, kept):
+    body = f"<style>{css}</style><div><p class='x on'>marker</p></div>{FILLER}"
+    site[1]["https://a.example/"] = reply(HTML.format(body))
+    doc = web.ingest_web("https://a.example/")
+    assert ("marker" in doc.sections[1].text) is kept
+    assert ("skipped 1 hidden page elements" in doc.warnings) is not kept
+
+
 def test_little_text_is_marked_partial(site):
     site[1]["https://a.example/"] = reply(HTML.format("Loading"))
     doc = web.ingest_web("https://a.example/")

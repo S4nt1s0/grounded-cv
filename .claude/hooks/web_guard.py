@@ -21,12 +21,16 @@ ROOT = Path(__file__).resolve().parents[2]
 RESEARCHER = "cv-researcher"
 WEB = ("WebSearch", "WebFetch")
 CONTACT = ("name", "email", "phone")
+# Sites where the end of the address is the user name, which identifies the candidate by itself.
+PROFILE_SITES = ("github.com", "gitlab.com", "linkedin.com", "x.com", "twitter.com")
+PHONE_DIGITS = 9  # compared from the end, because the country code may be left out
 
 
 def fold(text: str) -> str:
     """Only letters and digits, without case or accents, so that no spelling gets around it."""
     text = unicodedata.normalize("NFKD", text).casefold()
-    return " ".join(re.findall(r"[^\W_]+", "".join(c for c in text if not unicodedata.combining(c))))
+    kept = (c for c in text if not unicodedata.combining(c) and unicodedata.category(c) != "Cf")
+    return " ".join(re.findall(r"[^\W_]+", "".join(kept)))
 
 
 def private_terms(profile: dict) -> dict[str, str]:
@@ -34,7 +38,15 @@ def private_terms(profile: dict) -> dict[str, str]:
     contact = profile.get("contact") or {}
     found = {str(contact[key]["value"]): key for key in CONTACT if contact.get(key)}
     for link in contact.get("links") or []:
-        found[str(link["url"]).split("://")[-1]] = "personal link"
+        address = str(link["url"]).split("://")[-1].rstrip("/")
+        found[address] = "personal link"
+        host, _, path = address.partition("/")
+        if path and host.lower().endswith(PROFILE_SITES):
+            found[path.rpartition("/")[2]] = "personal link"
+    if contact.get("email"):
+        user = str(contact["email"]["value"]).partition("@")[0]
+        if not user.isalpha():  # "info" or "jobs" would block normal searches
+            found.setdefault(user, "email")
     for job in profile.get("experience") or []:
         # "Example Technologies (EXT)" is also known by each of its names.
         for name in [job["company"], *re.split(r"[()]", job["company"])]:
@@ -44,11 +56,20 @@ def private_terms(profile: dict) -> dict[str, str]:
 
 def leaked(values: list[str], root: Path = ROOT) -> str | None:
     """The kind of private data that the text holds, if any."""
-    text = " ".join(f"{fold(value)} | {fold(unquote_plus(value))}" for value in values)
-    digits = re.sub(r"\D", "", "".join(values))
+    once = [unquote_plus(value) for value in values]
+    forms = [values, once, [unquote_plus(value) for value in once]]
+    text = " | ".join(fold(value) for form in forms for value in form)
+    words = set(text.split())
+    digits = " ".join(re.sub(r"\D", "", "".join(form)) for form in forms)
     for path in sorted(root.glob("candidates/*/profile.yaml")):
         for term, kind in private_terms(yaml.safe_load(path.read_text(encoding="utf-8"))).items():
-            if f" {term} " in f" {text} " or (kind == "phone" and term.replace(" ", "") in digits):
+            if f" {term} " in f" {text} ":
+                return kind
+            if kind == "phone" and term.replace(" ", "")[-PHONE_DIGITS:] in digits:
+                return kind
+            # The first name with any of the others, in any order.
+            first, *others = term.split()
+            if kind == "name" and first in words and any(len(o) > 2 and o in words for o in others):
                 return kind
     return None
 

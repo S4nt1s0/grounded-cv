@@ -55,6 +55,13 @@ def test_only_the_researcher_uses_the_web(home):
         ("https://x.example/?q=jos%C3%A9+p%C3%A9rez", "name"),
         ("write to JPP90@example.com", "email"),
         ("call 0034600000000", "phone"),
+        ("call 600 000 000", "phone"),
+        ("https://x.example/?q=600%20000%20000", "phone"),
+        ("Pérez, José", "name"),
+        ("https://x.example/?q=jos%25C3%25A9%2520p%25C3%25A9rez", "name"),
+        ("J\u200bosé Pérez", "name"),
+        ("jpp90 profiles", "email"),
+        ("repositories of jperez-dev", "personal link"),
         ("see github.com/jperez-dev", "personal link"),
         ("training for people from extec", "employer"),
         ("Example-Technologies reviews", "employer"),
@@ -67,6 +74,11 @@ def test_private_data_is_blocked(home, text, kind):
         "tool_input": {"subagent_type": "cv-researcher", "prompt": f"Find this: {text}"},
     }
     assert f"({kind})" in guard.problem(start, home)
+
+
+@pytest.mark.parametrize("text", ["José Saramago", "600 hours in 2026", "GitHub Actions course", "nmap 90"])
+def test_similar_searches_are_allowed(home, text):
+    assert guard.problem(search(text), home) is None
 
 
 def test_exit_code():

@@ -35,10 +35,11 @@ _ID_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{0,63}")
 _SECTION_RE = re.compile(r"^<!-- section: (\S+) -->\n## (.*)\n", re.MULTILINE)
 _SECTION_MARKER_RE = re.compile(r"<!--(\s*section\s*:)", re.IGNORECASE)
 # Invisible characters that can hide text from a human reviewer. ZWJ/ZWNJ (U+200C/D) are
-# kept because emoji and several scripts need them.
+# kept because emoji and several scripts need them, and so is U+FE0F. The other variation selectors and
+# the tags (U+E0000...) can carry a whole message that only a model reads.
 _INVISIBLE_RE = re.compile(
-    "[\u00ad\u200b\u200e\u200f\u202a-\u202e\u2060-\u2064\u2066-\u2069\ufeff"
-    "\U000e0000-\U000e007f]"
+    "[\u00ad\u115f\u1160\u180e\u200b\u200e\u200f\u202a-\u202e\u2060-\u206f\u3164\ufe00-\ufe0e\ufeff"
+    "\uffa0\ufff9-\ufffb\U000e0000-\U000e01ef]"
 )
 
 

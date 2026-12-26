@@ -75,6 +75,7 @@ CV or the letter. `/cv-edit --review` reads the changes of every application and
 
 `render-pdf` accepts `cv.md`, `cv_ats.md` and `cover_letter.md`. It writes next to the `.md`, or in
 `applications/<id>/` if the `.md` is in its `work/`, unless `--out` is given, and replaces an existing PDF.
+`--out` never replaces a file.
 System packages on Kali/Debian: `sudo apt install libpango-1.0-0 libpangoft2-1.0-0 libharfbuzz-subset0
 fonts-liberation`.
 

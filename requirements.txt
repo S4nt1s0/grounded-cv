@@ -1,15 +1,19 @@
 # cv-claude-optimizer — dependencies of the deterministic scripts
 
+# The minimum versions leave out known vulnerabilities that this project could be exposed to.
+
 # Ingestion
-requests>=2.31          # GitHub API; its urllib3/certifi/idna are used by ingest_web
-pdfplumber>=0.11        # PDF text with positions (old CV / LinkedIn profile PDF)
+requests>=2.33          # GitHub API; its urllib3/certifi/idna are used by ingest_web
+urllib3>=2.8.0          # connections of ingest_web to an already checked address
+pdfplumber>=0.11.9      # PDF text with positions (old CV / LinkedIn profile PDF)
 python-docx>=1.1        # DOCX parsing (ingestion only)
 beautifulsoup4>=4.12    # visible text of portfolio pages
+tinycss2>=1.3           # elements that a page hides with its style sheet
 
 # Data model / templates
 PyYAML>=6.0             # raw/ headers, cv.md header, profile.yaml, offer.yaml, config
-jinja2>=3.1             # HTML template for rendering
+jinja2>=3.1.6           # HTML template for rendering
 
 # Output rendering
-weasyprint>=68          # HTML -> PDF (ATS-friendly)
+weasyprint>=70          # HTML -> PDF (ATS-friendly)
 markdown-it-py>=3.0     # reports (Markdown) -> HTML, for report.pdf

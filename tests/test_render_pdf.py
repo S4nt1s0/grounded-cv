@@ -142,6 +142,7 @@ def test_command_writes_next_to_the_source_or_to_out(tmp_path, capsys):
     assert cv.main(["render-pdf", str(source)]) == 0
     assert "(1 page)" in capsys.readouterr().out
     assert cv.main(["render-pdf", str(source), "--out", str(tmp_path / "other.pdf")]) == 0
+    assert cv.main(["render-pdf", str(source), "--out", str(tmp_path / "other.pdf")]) == 2
     assert (tmp_path / "cv.pdf").read_bytes().startswith(b"%PDF-")
     assert (tmp_path / "other.pdf").exists()
 

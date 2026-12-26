@@ -17,10 +17,12 @@ from urllib.parse import SplitResult, urljoin, urlsplit, urlunsplit
 
 import certifi
 import idna
+import tinycss2
 import urllib3
 from bs4 import BeautifulSoup
-from bs4.element import NavigableString
+from bs4.element import NavigableString, Tag
 from requests.utils import requote_uri
+from soupsieve import SelectorSyntaxError
 
 from scripts.lib.io import (
     MD_HINT,
@@ -51,7 +53,13 @@ _BLOCK_TAGS = [
     "figure", "footer", "form", "h1", "h2", "h3", "h4", "h5", "h6", "header", "li", "main",
     "nav", "ol", "p", "pre", "section", "table", "tr", "ul",
 ]  # fmt: skip
-_HIDDEN_STYLE_RE = re.compile(r"display\s*:\s*none|visibility\s*:\s*hidden", re.IGNORECASE)
+_HIDDEN_STYLE_RE = re.compile(
+    r"display\s*:\s*none|visibility\s*:\s*hidden|(?:opacity|font-size)\s*:\s*0(?:\.0+)?(?![.\d])"
+    r"|(?<![\w-])(?:left|top|text-indent)\s*:\s*-\d{3,}",
+    re.IGNORECASE,
+)
+_SHOWN_STYLE_RE = re.compile(r"display\s*:\s*(?!none)\w|visibility\s*:\s*visible", re.IGNORECASE)
+MAX_CSS_RULES = 2000
 _BLOCKED_V6 = [ipaddress.ip_network("2002::/16"), ipaddress.ip_network("64:ff9b::/96")]
 
 
@@ -266,6 +274,31 @@ def _tidy(text: str) -> str:
     return re.sub(r"\n{3,}", "\n\n", "\n".join(lines)).strip()
 
 
+def _hidden_by_css(soup: BeautifulSoup) -> list[Tag]:
+    """Elements hidden by the <style> of the page. An element that another rule shows is kept.
+
+    It does not evaluate the cascade, conditions such as @media, or external style sheets.
+    """
+    css = "\n".join(tag.get_text() for tag in soup("style"))
+    hidden: dict[int, Tag] = {}
+    shown: set[int] = set()
+    rules = [r for r in tinycss2.parse_stylesheet(css, True, True) if r.type == "qualified-rule"]
+    for rule in rules[:MAX_CSS_RULES]:
+        style = tinycss2.serialize(rule.content)
+        hides, shows = _HIDDEN_STYLE_RE.search(style), _SHOWN_STYLE_RE.search(style)
+        if not (hides or shows):
+            continue
+        try:
+            found = soup.select(tinycss2.serialize(rule.prelude))
+        except (SelectorSyntaxError, NotImplementedError, ValueError):
+            continue  # e.g. ::before
+        if hides:
+            hidden.update((id(tag), tag) for tag in found)
+        else:
+            shown.update(map(id, found))
+    return [tag for key, tag in hidden.items() if key not in shown and tag.name not in ("html", "body")]
+
+
 def extract_html(page: Page) -> tuple[list[Section], int, list[str]]:
     """Return (sections, number of visible characters, warnings)."""
     warnings: list[str] = []
@@ -275,11 +308,14 @@ def extract_html(page: Page) -> tuple[list[Section], int, list[str]]:
     description = meta.get("content") if meta else None
     language = soup.html.get("lang") if soup.html else None
 
+    styled = _hidden_by_css(soup)
     for tag in soup(_DROPPED_TAGS):
         tag.decompose()
     hidden = soup.find_all(
         lambda t: t.has_attr("hidden") or _HIDDEN_STYLE_RE.search(str(t.get("style", "")))
     )
+    known = {id(tag) for tag in hidden}
+    hidden += [tag for tag in styled if not tag.decomposed and id(tag) not in known]
     if hidden:
         warnings.append(f"skipped {len(hidden)} hidden page elements")
     for tag in hidden:

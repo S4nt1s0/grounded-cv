@@ -1,4 +1,5 @@
 import struct
+import time
 import zipfile
 import zlib
 
@@ -270,3 +271,48 @@ def test_expand_paths(tmp_path):
     files, skipped = expand_paths([str(tmp_path), str(tmp_path / "b.pdf"), "missing.pdf"])
     assert [f.name for f in files] == ["a.docx", "b.pdf", "missing.pdf"]
     assert [s.name for s in skipped] == ["photo.jpg", "sub"]
+
+
+@pytest.mark.parametrize("filler", ["\n", " ", "-\n"])
+def test_classification_time_does_not_explode(filler):
+    started = time.monotonic()
+    text = filler * 200_000
+    assert classify("x.pdf", f"{text}x") == ("unknown", "none")
+    assert classify("x.pdf", f"{text}Skills:\n- Education -\n")[0] == "cv"
+    assert time.monotonic() - started < 5
+
+
+def test_pdf_limits(tmp_path, monkeypatch):
+    path = write(tmp_path / "a.pdf", make_pdf([[(50, 700, "Hello")]]))
+    monkeypatch.setattr("scripts.ingest_doc.PDF_SECONDS", 0.3)
+    monkeypatch.setattr("scripts.ingest_doc._read_pdf", lambda path: time.sleep(20))
+    started = time.monotonic()
+    with pytest.raises(IngestError, match="took longer"):
+        ingest_doc(path, tmp_path)
+    assert time.monotonic() - started < 5
+    monkeypatch.setattr("scripts.ingest_doc.PDF_SECONDS", 20)
+    monkeypatch.setattr("scripts.ingest_doc._read_pdf", lambda path: bytearray(4 * 1024**3))
+    with pytest.raises(IngestError, match="memory limit"):
+        ingest_doc(path, tmp_path)
+
+
+@pytest.mark.parametrize(
+    ("before", "size", "x", "unseen"),
+    [
+        ("", 10, 50, 0),
+        ("1 g", 10, 50, 6),  # white on white
+        ("0 g 0 0 600 800 re f 1 g", 10, 50, 0),  # white on black
+        ("", 1, 50, 6),
+        ("", 10, 5000, 6),
+    ],
+)
+def test_pdf_text_that_a_person_does_not_see(tmp_path, before, size, x, unseen):
+    text = f"0 g BT /F1 10 Tf 50 700 Td (Visible) Tj ET {before} BT /F1 {size} Tf {x} 600 Td (Secret) Tj ET"
+    stream = "BT /F1 10 Tf 50 700 Td (PLACEHOLDER) Tj ET"
+    data = make_pdf([[(50, 700, "PLACEHOLDER")]]).decode("latin-1")
+    data = data.replace(stream, text).replace(f"/Length {len(stream)}", f"/Length {len(text)}")
+    warnings = ingest_doc(write(tmp_path / "a.pdf", data.encode("latin-1")), tmp_path).warnings
+    assert [w for w in warnings if "may not see" in w] == (
+        [f"page 1: {unseen} characters that a person may not see (white, tiny or outside the page) "
+         "are in the text; compare it with the document"] if unseen else []
+    )
