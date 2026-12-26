@@ -3,7 +3,7 @@
 A personal CLI tool to **analyze your fit** for a job offer and **generate an optimized
 CV** (EN/ES) plus a cover letter, from your old CV, LinkedIn, GitHub, and portfolios. The
 reasoning is done by Claude inside Claude Code (skills + scripts); the deterministic parts
-(ingestion, PDF rendering, ATS validation) are handled by Python scripts.
+(ingestion, score, PDF rendering, search of keywords) are handled by Python scripts.
 
 ## Two-step architecture
 
@@ -11,14 +11,14 @@ reasoning is done by Claude inside Claude Code (skills + scripts); the determini
    your sources. It is the single source of truth. **Nothing that is not in it may appear
    in a CV** (anti-hallucination guardrail).
 2. **Per offer**: the fit dossier (1–10 score, gaps, role info, interview prep), and the tailored CV
-   plus cover letter.
+   plus cover letter, with a second version of the CV revised for ATS.
 
 One command, `/cv`, does both.
 
 ## Status
 
-**Phases 0 (scaffolding), 1 (ingestion), 2 (PDF rendering), 3 (profile and fit analysis) and 4 (CV and
-cover letter) complete.** ATS validation is still to come. The intermediate CV format is documented in
+**Phases 0 (scaffolding), 1 (ingestion), 2 (PDF rendering), 3 (profile and fit analysis), 4 (CV and
+cover letter) and 5 (ATS review) complete.** The intermediate CV format is documented in
 [`docs/CV_FORMAT.md`](docs/CV_FORMAT.md).
 
 ## Getting started
@@ -39,9 +39,9 @@ Claude Code in this folder, and give it the offer. The first time, add your GitH
 /cv https://example.com/jobs/123 --github octocat --webs https://example.com
 ```
 
-Claude ingests your sources, builds your profile, analyzes the offer, and writes the CV and the cover letter
-as PDF. It only stops to solve doubts about your profile, to have it approved, and to ask whether you would
-relocate if the offer requires it. The next times, the offer is enough, and the profile is reused:
+Claude ingests your sources, builds your profile, analyzes the offer, writes the CV and the cover letter
+as PDF, and reviews the CV for ATS. It only stops to solve doubts about your profile, to have it approved, to
+ask whether you would relocate if the offer requires it, and before replacing documents. The next times, the offer is enough, and the profile is reused:
 
 ```
 /cv https://example.com/jobs/456
@@ -162,6 +162,27 @@ Claude writes `cv.md` and `cover_letter.md` in `applications/<company-role>/`, a
 renders them to PDF. It selects, orders and rewords what your profile says, and does not add anything to it;
 what the offer asks for and your profile lacks is told to you, not written in the CV. No script checks
 this, so **read both documents before sending them**.
+
+## Reviewing the CV for an ATS
+
+```
+/cv-ats <company-role>
+```
+
+Some applicant tracking systems look for exact words, and others compare with AI. Claude reads the text of
+your PDF as they would, and looks for what the offer asks for, your profile supports and the CV does not show.
+With that it writes a second version, and you choose:
+
+- `cv.pdf`: the original, never modified.
+- `cv_ats.pdf`: the revised one. If there was nothing to improve, it is not created.
+- `ats_report.md`: both compared (keywords found, how each one shows every requirement, and the changes), which
+  one to send, and what the offer asks for and your profile lacks. That is never added to the CV.
+
+It does not give an "ATS score", because every system works in its own way. To see only the keywords:
+
+```bash
+python cv.py ats-check --application <company-role>   # add --text to see the text of the PDFs
+```
 
 ## Rendering to PDF
 
