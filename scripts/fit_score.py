@@ -1,4 +1,4 @@
-"""Validate applications/<id>/offer.yaml and calculate the fit score from it.
+"""Validate applications/<id>/work/offer.yaml and calculate the fit score from it.
 
 The cv-analyze skill reads the offer and assesses each requirement; the shape of the file is in
 schema/offer.schema.yaml. This module checks what can be checked without judgement (quotes, cited

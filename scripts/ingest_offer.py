@@ -1,4 +1,4 @@
-"""One job offer -> applications/<id>/offer.md, in the raw/ file format.
+"""One job offer -> applications/<id>/work/offer.md, in the raw/ file format.
 
 The offer comes from a public page (with every protection of ingest_web), from a document, or from
 text that the user pasted. It is untrusted data, like everything in raw/.

@@ -11,14 +11,15 @@ reasoning is done by Claude inside Claude Code (skills + scripts); the determini
    your sources. It is the single source of truth. **Nothing that is not in it may appear
    in a CV** (anti-hallucination guardrail).
 2. **Per offer**: the fit dossier (1–10 score, gaps, role info, interview prep), and the tailored CV
-   plus cover letter, with a second version of the CV revised for ATS.
+   plus cover letter, a second version of the CV revised for ATS, and a report with an action plan to improve
+   your fit.
 
 One command, `/cv`, does both.
 
 ## Status
 
 **Phases 0 (scaffolding), 1 (ingestion), 2 (PDF rendering), 3 (profile and fit analysis), 4 (CV and
-cover letter) and 5 (ATS review) complete.** The intermediate CV format is documented in
+cover letter), 5 (ATS review) and 6 (report with an action plan) complete.** The intermediate CV format is documented in
 [`docs/CV_FORMAT.md`](docs/CV_FORMAT.md).
 
 ## Getting started
@@ -39,9 +40,10 @@ Claude Code in this folder, and give it the offer. The first time, add your GitH
 /cv https://example.com/jobs/123 --github octocat --webs https://example.com
 ```
 
-Claude ingests your sources, builds your profile, analyzes the offer, writes the CV and the cover letter
-as PDF, and reviews the CV for ATS. It only stops to solve doubts about your profile, to have it approved, to
-ask whether you would relocate if the offer requires it, and before replacing documents. The next times, the offer is enough, and the profile is reused:
+Claude ingests your sources, builds your profile, analyzes the offer, writes the CV and the cover letter as
+PDF, reviews the CV for ATS, and makes a report with an action plan. It only stops to solve doubts about your
+profile, to have it approved, to ask whether you would relocate if the offer requires it, and before replacing
+documents. The next times, the offer is enough, and the profile is reused:
 
 ```
 /cv https://example.com/jobs/456
@@ -128,7 +130,7 @@ accepted version stays in `profile_history/`.
 python cv.py profile-validate --candidate me   # format, sources, and what changed in raw/
 ```
 
-Web tools are blocked while the skill builds the profile, but it is not a sandbox: before approving a
+Web tools are blocked while the profile is built, but it is not a sandbox: before approving a
 command that Claude asks for, check that it is `profile-validate` or `profile-accept`.
 
 To try it with fictitious data, run `python -m tests.demo_raw` and then `/cv-profile demo`.
@@ -141,7 +143,7 @@ Give the skill a file, a public URL or the pasted text of the offer:
 /cv-analyze path/to/offer.pdf --candidate me
 ```
 
-It compares the offer with your profile and writes `applications/<company-role>/fit_report.md`: a score
+It compares the offer with your profile and writes `applications/<company-role>/work/fit_report.md`: a score
 from 1 to 10 with its breakdown, a recommendation, strengths, gaps, what the offer says about the role, and
 interview preparation. The score is calculated by a script, with fixed rules, and is an estimate of fit,
 not the probability of getting an interview. You are only asked whether you would relocate, if the offer
@@ -158,8 +160,7 @@ After analyzing the offer:
 /cv-optimize <company-role> --lang es    # in Spanish
 ```
 
-Claude writes `cv.md` and `cover_letter.md` in `applications/<company-role>/`, adapted to the offer, and
-renders them to PDF. It selects, orders and rewords what your profile says, and does not add anything to it;
+Claude writes `cv.md` and `cover_letter.md`, adapted to the offer, and renders them to PDF. It selects, orders and rewords what your profile says, and does not add anything to it;
 what the offer asks for and your profile lacks is told to you, not written in the CV. No script checks
 this, so **read both documents before sending them**.
 
@@ -175,7 +176,7 @@ With that it writes a second version, and you choose:
 
 - `cv.pdf`: the original, never modified.
 - `cv_ats.pdf`: the revised one. If there was nothing to improve, it is not created.
-- `ats_report.md`: both compared (keywords found, how each one shows every requirement, and the changes), which
+- `work/ats_report.md`: both compared (keywords found, how each one shows every requirement, and the changes), which
   one to send, and what the offer asks for and your profile lacks. That is never added to the CV.
 
 It does not give an "ATS score", because every system works in its own way. To see only the keywords:
@@ -183,6 +184,38 @@ It does not give an "ATS score", because every system works in its own way. To s
 ```bash
 python cv.py ats-check --application <company-role>   # add --text to see the text of the PDFs
 ```
+
+## Report and action plan
+
+```
+/cv-plan <company-role> --hours 10
+```
+
+It generates `report.pdf`, which holds the fit analysis, the ATS review, the interview preparation, and how to
+improve your fit with that offer:
+
+- **Short term** (three weeks, or until the offer closes) and **medium term** (up to six months): a few specific
+  actions, each with the gap it closes and a result that shows it is done.
+- **Free plan and optimal plan**, both with a calendar by weeks. The optimal one uses the best resources whatever their
+  price, with an estimated cost.
+- A **hypothetical score** for each plan, calculated with the same rules. It is not a promise.
+
+Set `hours_per_week` in `config.yaml`, or you are asked. Prices are the ones shown on the day they were checked.
+
+**Internet:** a separate agent searches for training and for public facts about the company, the sector and the
+role. It only reads, and has no access to your files. A hook blocks any request that holds your name, contact
+details or employers, as they are written in your profile. Company names of the offers are searched.
+
+## Where everything is
+
+```
+applications/<company-role>/
+├── cv.pdf  cv_ats.pdf  cover_letter.pdf  report.pdf    # what you need to apply
+└── work/                                               # everything else
+```
+
+`work/` holds the offer, its analysis, the reports as text, and the `.md` files of the CV and the letter. To change
+one of these by hand, edit it there and run `render-pdf`: the PDF is written in the folder above.
 
 ## Rendering to PDF
 

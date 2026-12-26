@@ -134,3 +134,13 @@ def test_command_failures(tmp_path, capsys):
     assert cv.main(["render-pdf", str(tmp_path / "none.md")]) == 1
     assert cv.main(["render-pdf", str(EXAMPLE), "--out", str(tmp_path / "no" / "cv.pdf")]) == 1
     assert "No such file or directory" in capsys.readouterr().err
+
+
+def test_the_pdf_of_an_application_goes_out_of_its_work_folder(tmp_path, monkeypatch):
+    work = tmp_path / "applications" / "acme" / "work"
+    work.mkdir(parents=True)
+    (work / "cv.md").write_text(EXAMPLE.read_text(encoding="utf-8"), encoding="utf-8")
+    monkeypatch.chdir(work)
+    assert cv.main(["render-pdf", "cv.md"]) == 0
+    assert (work.parent / "cv.pdf").is_file()
+    assert not (work / "cv.pdf").exists()

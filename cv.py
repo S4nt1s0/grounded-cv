@@ -4,7 +4,7 @@
 Dispatches to the scripts under scripts/ (ingestion, scoring, rendering, search of
 keywords). The reasoning work (building the profile, analyzing the offer, writing
 the CV) is done by the Claude Code skills (cv, which runs cv-profile, cv-analyze,
-cv-optimize and cv-ats), not by this CLI.
+cv-optimize, cv-ats and cv-plan), not by this CLI.
 
 `--help` works with the standard library only (no dependencies required).
 """
@@ -22,6 +22,16 @@ ROOT = Path(__file__).resolve().parent
 def _missing_dependency(exc: ModuleNotFoundError) -> int:
     print(
         f"[cv] missing dependency '{exc.name}'; run: pip install -r requirements.txt",
+        file=sys.stderr,
+    )
+    return 2
+
+
+def _missing_library(exc: OSError) -> int:
+    """WeasyPrint could not load Pango or another system library."""
+    print(
+        f"[cv] missing system library: {exc}\n[cv] run: sudo apt install libpango-1.0-0 "
+        "libpangoft2-1.0-0 libharfbuzz-subset0 fonts-liberation",
         file=sys.stderr,
     )
     return 2
@@ -258,7 +268,7 @@ def _offer_save(args: argparse.Namespace) -> int:
         _say("error: give --file or --url", error=True)
         return 2
     try:
-        directory = io.application_dir(ROOT, args.application)
+        directory = io.work_dir(ROOT, args.application)
     except io.ConfigError as exc:
         _say(f"error: {exc}", error=True)
         return 2
@@ -292,7 +302,7 @@ def _fit_score(args: argparse.Namespace) -> int:
     except ModuleNotFoundError as exc:
         return _missing_dependency(exc)
     try:
-        directory = io.application_dir(ROOT, args.application)
+        directory = io.work_dir(ROOT, args.application)
         shown = (directory / fit_score.ASSESSMENT).relative_to(ROOT)
         result = fit_score.run(directory, ROOT)
     except io.ConfigError as exc:
@@ -335,13 +345,8 @@ def _render_pdf(args: argparse.Namespace) -> int:
         from scripts.lib import mdparse
     except ModuleNotFoundError as exc:
         return _missing_dependency(exc)
-    except OSError as exc:  # WeasyPrint could not load Pango or another system library
-        print(
-            f"[cv] missing system library: {exc}\n[cv] run: sudo apt install libpango-1.0-0 "
-            "libpangoft2-1.0-0 libharfbuzz-subset0 fonts-liberation",
-            file=sys.stderr,
-        )
-        return 2
+    except OSError as exc:
+        return _missing_library(exc)
 
     try:
         result = render_pdf.render_pdf(source, out)
@@ -356,7 +361,9 @@ def _render_pdf(args: argparse.Namespace) -> int:
     except OSError as exc:
         _say(f"FAILED {exc.filename or source}: {exc.strerror}", error=True)
         return 1
-    _say(f"wrote {result.path} ({result.pages} page{'s' if result.pages != 1 else ''})")
+    path = result.path
+    path = path.relative_to(ROOT) if path.is_relative_to(ROOT) else path
+    _say(f"wrote {path} ({result.pages} page{'s' if result.pages != 1 else ''})")
     return 0
 
 
@@ -371,7 +378,7 @@ def _ats_check(args: argparse.Namespace) -> int:
     except ModuleNotFoundError as exc:
         return _missing_dependency(exc)
     try:
-        directory = io.application_dir(ROOT, args.application)
+        directory = io.work_dir(ROOT, args.application)
         result = ats_check.run(directory, ROOT)
     except io.ConfigError as exc:
         _say(f"error: {exc}", error=True)
@@ -391,6 +398,53 @@ def _ats_check(args: argparse.Namespace) -> int:
         print(io.clean_line(line))
     report = directory.relative_to(ROOT) / ats_check.REPORT
     _say(f"wrote it in {report}" if result.report_filled else f"{report} does not exist yet")
+    return 0
+
+
+# ── Report ───────────────────────────────────────────────────────────────────
+
+
+def _report_pdf(args: argparse.Namespace) -> int:
+    """Returns 0 if report.pdf was written, 1 if it could not be, 2 for usage errors."""
+    try:
+        from scripts import action_plan, ats_check, fit_score, render_pdf, report
+        from scripts.lib import io, profile
+    except ModuleNotFoundError as exc:
+        return _missing_dependency(exc)
+    except OSError as exc:
+        return _missing_library(exc)
+    try:
+        directory = io.work_dir(ROOT, args.application)
+        result = report.run(directory, ROOT)
+    except io.ConfigError as exc:
+        _say(f"error: {exc}", error=True)
+        return 2
+    except (
+        report.ReportError, fit_score.FitError, ats_check.AtsError, profile.ProfileError,
+        render_pdf.RenderError,
+    ) as exc:  # fmt: skip
+        _say(f"FAILED {args.application}: {exc}", error=True)
+        return 1
+    except OSError as exc:
+        _say(f"FAILED {exc.filename or args.application}: {exc.strerror}", error=True)
+        return 1
+    shown = directory.relative_to(ROOT) / action_plan.PLAN
+    for problem in result.errors:
+        _say(f"{shown}:{problem.line}: {problem.message}", error=True)
+    if result.errors:
+        _say(f"INVALID {shown}: {len(result.errors)} errors, no report", error=True)
+        return 1
+    for warning in result.warnings:
+        _say(f"warning: {warning}", error=True)
+    if result.plan:
+        _say(f"score today: {report.points(result.score)}")
+        for name, track in result.plan.tracks.items():
+            _say(
+                f"{name} plan: {track.hours} hours, cost {track.cost}; hypothetical score "
+                f"{report.points(track.effect.short)} after the short term, "
+                f"{report.points(track.effect.full)} after everything"
+            )
+    _say(f"wrote {result.path.relative_to(ROOT)} ({result.pages} pages)")
     return 0
 
 
@@ -457,7 +511,7 @@ def build_parser() -> argparse.ArgumentParser:
     sp.set_defaults(func=_profile_facts)
 
     application_help = "folder name in applications/, e.g. acme-backend"
-    sp = sub.add_parser("offer-save", help="Job offer -> applications/<id>/offer.md")
+    sp = sub.add_parser("offer-save", help="Job offer -> applications/<id>/work/offer.md")
     sp.add_argument("--application", required=True, metavar="ID", help=application_help)
     sp.add_argument("--file", metavar="PATH", help="PDF, DOCX, Markdown or text file")
     sp.add_argument(
@@ -480,6 +534,11 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("--application", required=True, metavar="ID", help=application_help)
     sp.add_argument("--text", action="store_true", help="also print the text of each PDF")
     sp.set_defaults(func=_ats_check)
+
+    # ── Report (Phase 6) ──────────────────────────────────────────────────────
+    sp = sub.add_parser("report-pdf", help="Fit, ATS review and action plan -> report.pdf")
+    sp.add_argument("--application", required=True, metavar="ID", help=application_help)
+    sp.set_defaults(func=_report_pdf)
 
     return p
 

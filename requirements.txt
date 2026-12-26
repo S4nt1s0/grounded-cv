@@ -12,3 +12,4 @@ jinja2>=3.1             # HTML template for rendering
 
 # Output rendering
 weasyprint>=68          # HTML -> PDF (ATS-friendly)
+markdown-it-py>=3.0     # reports (Markdown) -> HTML, for report.pdf

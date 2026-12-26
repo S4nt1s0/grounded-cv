@@ -20,12 +20,14 @@ from pathlib import Path
 import yaml
 
 SCHEMA_VERSION = 1
+APPLICATIONS, WORK = "applications", "work"
 NOT_PROVIDED = "[not provided]"
 # Appended to messages about content the tool cannot obtain by itself.
 MD_HINT = "write what matters in additional_info.md and pass it with --docs"
 
 DEFAULT_CONFIG = {
     "candidate": "default",
+    "hours_per_week": None,
     "github": {"top_repos": 10, "include_forks": False},
 }
 
@@ -100,6 +102,12 @@ def load_config(path: Path) -> dict:
         raise ConfigError(f"{path.name} must contain a mapping")
     if data.get("candidate") is not None:
         config["candidate"] = str(data["candidate"])
+    hours = data.get("hours_per_week")
+    if hours is not None and (
+        isinstance(hours, bool) or not isinstance(hours, int) or not 1 <= hours <= 60
+    ):
+        raise ConfigError(f"{path.name}: 'hours_per_week' must be an integer from 1 to 60")
+    config["hours_per_week"] = hours
     github = data.get("github") or {}
     if not isinstance(github, dict):
         raise ConfigError(f"{path.name}: 'github' must be a mapping")
@@ -124,9 +132,17 @@ def raw_dir(root: Path, candidate: str) -> Path:
     return root / "candidates" / _checked_id("candidate", candidate) / "raw"
 
 
-def application_dir(root: Path, application: str) -> Path:
-    """Path of the folder that holds one job offer and what is generated for it."""
-    return root / "applications" / _checked_id("application", application)
+def work_dir(root: Path, application: str) -> Path:
+    """Path of the folder with the offer and the working files. Its parent holds only the PDFs."""
+    return root / APPLICATIONS / _checked_id("application", application) / WORK
+
+
+def pdf_path(source: Path) -> Path:
+    """Where the PDF of a .md goes: next to it, or in the folder of its application."""
+    folder = source.absolute().parent
+    if folder.name == WORK and folder.parent.parent.name == APPLICATIONS:
+        return folder.parent / f"{source.stem}.pdf"
+    return source.with_suffix(".pdf")
 
 
 # ── Text helpers ─────────────────────────────────────────────────────────────

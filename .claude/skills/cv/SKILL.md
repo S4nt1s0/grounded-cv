@@ -1,9 +1,15 @@
 ---
 name: cv
-description: Do everything for a job application in one go - ingest the sources, build or update the profile, analyze the offer, write the tailored CV and cover letter as PDF, and review the CV for an ATS. Use it when the user gives a job offer (URL, file or text) to apply for, or their sources (documents, GitHub, webs) to build their profile.
-argument-hint: "[offer URL, file or pasted text] [--github USER] [--webs URL1,URL2] [--docs PATH] [--candidate id] [--lang en|es]"
-allowed-tools: Bash(.venv/bin/python cv.py profile-validate *) Bash(.venv/bin/python cv.py profile-facts *) Bash(.venv/bin/python cv.py fit-score *) Bash(.venv/bin/python cv.py render-pdf *) Bash(.venv/bin/python cv.py ats-check *)
-disallowed-tools: WebFetch WebSearch Agent Workflow mcp__* Bash(curl *) Bash(wget *)
+description: Do everything for a job application in one go - ingest the sources, build or update the profile, analyze the offer, write the tailored CV and cover letter as PDF, review the CV for an ATS, and make a report with an action plan to improve the fit. Use it when the user gives a job offer (URL, file or text) to apply for, or their sources (documents, GitHub, webs) to build their profile.
+argument-hint: "[offer URL, file or pasted text] [--github USER] [--webs URL1,URL2] [--docs PATH] [--candidate id] [--lang en|es] [--hours N]"
+allowed-tools: Bash(.venv/bin/python cv.py profile-validate *) Bash(.venv/bin/python cv.py profile-facts *) Bash(.venv/bin/python cv.py fit-score *) Bash(.venv/bin/python cv.py render-pdf *) Bash(.venv/bin/python cv.py ats-check *) Bash(.venv/bin/python cv.py report-pdf *) Agent(cv-researcher) WebSearch WebFetch
+disallowed-tools: Workflow mcp__* Bash(curl *) Bash(wget *)
+hooks:
+  PreToolUse:
+    - matcher: "WebSearch|WebFetch|Agent|Task"
+      hooks:
+        - type: command
+          command: '"$CLAUDE_PROJECT_DIR"/.venv/bin/python "$CLAUDE_PROJECT_DIR"/.claude/hooks/web_guard.py || exit 2'
 ---
 
 # From the sources and the offer to the CV
@@ -23,7 +29,7 @@ completely, with its limits and checks, except for what is said here:
 
 - its arguments are the ones of this run;
 - where it says to stop so that the user runs another skill, do that stage yourself and go on;
-- its last step, telling the user, is replaced by stage 6.
+- its last step, telling the user, is replaced by stage 7.
 
 ## When to stop and ask
 
@@ -33,9 +39,16 @@ Only for these, always with `AskUserQuestion`, so that the turn goes on:
 - whether they would relocate, if the offer requires it (stage 3);
 - whether to replace what already exists for this offer: the CV, the letter or the revised CV (stages 4 and
   5). One question for all of them, before stage 4;
+- the hours a week for the action plan (stage 6), if they are not known;
 - something without which it is impossible to go on: no source at all, an offer that cannot be read.
 
+Put together in one call the questions that are known at the same time: relocation, hours a week and replacing
+documents can go in one, before stage 4.
+
 A poor fit is not a reason to stop.
+
+**The web:** only the `cv-researcher` agent can use it, and only in stage 6. A hook blocks everything else, and
+any query with data of the candidate. Never try to go around it. No other agent is started in any stage.
 
 ## 1. Sources and offer
 
@@ -74,7 +87,7 @@ If the user gave no offer, stop here: tell them the profile is ready and that se
 
 ## 3. Fit: `.claude/skills/cv-analyze/SKILL.md`
 
-Several offers: do stages 3 to 5 completely for each one, in its own folder, before the next.
+Several offers: do stages 3 to 6 completely for each one, in its own folder, before the next.
 
 ## 4. CV and cover letter: `.claude/skills/cv-optimize/SKILL.md`
 
@@ -87,7 +100,11 @@ If the user prefers to keep the existing documents, do not write them again: go 
 
 Always, also when nothing had to be changed in the CV: its verdict is part of the result.
 
-## 6. Tell the user
+## 6. Report and action plan: `.claude/skills/cv-plan/SKILL.md`
+
+It ends with `report.pdf`, that joins the fit, the ATS review and the plan.
+
+## 7. Tell the user
 
 Once, in their language and briefly:
 
@@ -95,7 +112,10 @@ Once, in their language and briefly:
 - why: main strengths, main gaps, and red flags of the offer;
 - the verdict of the ATS review: which of the two versions of the CV to send, and what really improved, or
   that nothing did;
-- where `cv.pdf`, `cv_ats.pdf`, the letter, `fit_report.md` and `ats_report.md` are;
+- the action plan: the two or three actions that matter most, and for the free and the optimal plan, their hours, cost and
+  hypothetical score, as printed;
+- where `cv.pdf`, `cv_ats.pdf`, the letter and `report.pdf` are: `applications/<id>/`. The rest is in its `work/`
+  folder and is not needed to apply; the `.md` files of the CV and the letter can be edited there;
 - what was given priority in the CV, and what was left out;
 - what the offer asks for and the profile does not show. If any of it is true, they only have to say so here:
   write nothing in their name, but offer to add it to the profile and generate everything again;

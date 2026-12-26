@@ -90,10 +90,10 @@ def test_what_cannot_be_checked(application, capsys):
     source.write_text(CV.format(tools="Redis"), encoding="utf-8")  # edited, but not rendered
     assert command() == 1
     assert "run render-pdf again" in capsys.readouterr().err
-    (application.directory / "cv.pdf").write_bytes(b"not a PDF")
+    (application.directory.parent / "cv.pdf").write_bytes(b"not a PDF")
     assert command() == 1
     assert "not a readable PDF" in capsys.readouterr().err
-    (application.directory / "cv.pdf").unlink()
+    (application.directory.parent / "cv.pdf").unlink()
     assert command() == 1
     assert "run render-pdf first" in capsys.readouterr().err
     assert cv.main(["ats-check", "--application", "../x"]) == 2
