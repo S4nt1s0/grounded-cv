@@ -3,10 +3,10 @@
 
 Dispatches to the scripts under scripts/ (ingestion, scoring, rendering, ATS
 validation). The reasoning work (building the profile, analyzing the offer, writing
-the CV) is done by the Claude Code skills (cv-analyze, cv-optimize), not by this CLI.
+the CV) is done by the Claude Code skills (cv-profile, cv-analyze, cv-optimize), not by this CLI.
 
-Ingestion (Phase 1) and rendering (Phase 2) are implemented; the other subcommands
-are stubs until their phase.
+Ingestion (Phase 1), rendering (Phase 2), the profile checks (Phase 3A) and the fit score
+(Phase 3B) are implemented; the other subcommands are stubs until their phase.
 `--help` works with the standard library only (no dependencies required).
 """
 from __future__ import annotations
@@ -158,6 +158,182 @@ def _ingest_all(args: argparse.Namespace) -> int:
     return _ingest(args, args.github_user, args.docs, webs)
 
 
+# ── Profile ──────────────────────────────────────────────────────────────────
+
+
+def _print_report(path: Path, report, draft: bool) -> None:
+    for problem in report.errors:
+        _say(f"{path}:{problem.line}: {problem.message}", error=True)
+    for problem in report.stale:
+        _say(f"{path}:{problem.line}: stale: {problem.message}", error=True)
+    pending = report.blockers if draft else []
+    for problem in pending:
+        _say(f"{path}:{problem.line}: pending: {problem.message}", error=True)
+    for problem in report.warnings:
+        if problem not in pending:
+            _say(f"{path}:{problem.line}: warning: {problem.message}", error=True)
+    for change in report.hand_edits:
+        _say(f"hand edit: {change}")
+    for change in report.changes:
+        _say(f"change: {change}")
+    _say(", ".join(f"{name}: {count}" for name, count in report.counts.items()))
+
+
+def _profile(args: argparse.Namespace, accept: bool = False) -> int:
+    """Returns 0 if valid (or accepted), 1 if not, 2 for usage errors."""
+    try:
+        from scripts.lib import io, profile
+    except ModuleNotFoundError as exc:
+        return _missing_dependency(exc)
+    try:
+        config = io.load_config(ROOT / "config.yaml")
+        directory = io.raw_dir(ROOT, args.candidate or config["candidate"]).parent
+    except io.ConfigError as exc:
+        _say(f"error: {exc}", error=True)
+        return 2
+
+    draft = accept or args.draft
+    shown = (directory / (profile.DRAFT if draft else profile.PROFILE)).relative_to(ROOT)
+    copy = None
+    try:
+        if accept:
+            report, copy = profile.accept(directory)
+        else:
+            report = profile.validate(directory, draft)
+    except profile.ProfileError as exc:
+        _say(f"FAILED {shown.parent}: {exc}", error=True)
+        return 1
+    except OSError as exc:
+        _say(f"FAILED {exc.filename or shown}: {exc.strerror}", error=True)
+        return 1
+    _print_report(shown, report, draft)
+    if accept and copy is None:
+        _say(f"NOT ACCEPTED {shown}: {profile.PROFILE} was not changed", error=True)
+        return 1
+    if accept:
+        _say(f"wrote {shown.parent / profile.PROFILE}, copy kept in {copy.relative_to(ROOT)}")
+        return 0
+    if report.errors:
+        _say(f"INVALID {shown}: {len(report.errors)} errors", error=True)
+        return 1
+    pending = f", {len(report.blockers)} points pending before it can be accepted"
+    _say(f"valid {shown}{pending if draft and report.blockers else ''}")
+    return 0
+
+
+def _profile_facts(args: argparse.Namespace) -> int:
+    """List what offer.yaml can cite. Returns 0, 1 if the profile is not valid, 2 usage."""
+    try:
+        from scripts import fit_score
+        from scripts.lib import io, profile
+    except ModuleNotFoundError as exc:
+        return _missing_dependency(exc)
+    try:
+        config = io.load_config(ROOT / "config.yaml")
+        directory = io.raw_dir(ROOT, args.candidate or config["candidate"]).parent
+    except io.ConfigError as exc:
+        _say(f"error: {exc}", error=True)
+        return 2
+    try:
+        notes = fit_score.check_profile(directory)
+        found, hash8 = profile.load(directory)
+    except (fit_score.FitError, profile.ProfileError) as exc:
+        _say(f"FAILED {directory.relative_to(ROOT)}: {exc}", error=True)
+        return 1
+    except OSError as exc:
+        _say(f"FAILED {exc.filename or directory}: {exc.strerror}", error=True)
+        return 1
+    for note in notes:
+        _say(f"warning: {note}", error=True)
+    _say(f"candidate: {directory.name}")
+    _say(f"profile: {profile.PROFILE}@{hash8}")
+    for fact in found.facts:
+        if fit_score.citable(fact):
+            flags = [fact.kind]
+            if fact.low:
+                flags.append("low confidence")
+            if fit_score.repository_only(fact):
+                flags.append("only repositories")
+            _say(f"{fact.key} [{', '.join(flags)}]")
+    return 0
+
+
+# ── Job offers ───────────────────────────────────────────────────────────────
+
+
+def _offer_save(args: argparse.Namespace) -> int:
+    """Returns 0 if the offer was saved, 1 if it could not be read, 2 for usage errors."""
+    try:
+        from scripts import ingest_offer, ingest_web
+        from scripts.lib import io
+    except ModuleNotFoundError as exc:
+        return _missing_dependency(exc)
+    if args.file is None and args.url is None:
+        _say("error: give --file or --url", error=True)
+        return 2
+    try:
+        directory = io.application_dir(ROOT, args.application)
+    except io.ConfigError as exc:
+        _say(f"error: {exc}", error=True)
+        return 2
+    label = args.file or ingest_web.display_url(args.url)
+    try:
+        file = Path(args.file) if args.file else None
+        result = ingest_offer.ingest_offer(directory, ROOT, file, args.url)
+        header, _ = io.read_raw(result.path)
+    except io.IngestError as exc:
+        _say(f"FAILED offer {label}: {exc}", error=True)
+        return 1
+    except OSError as exc:
+        _say(f"FAILED offer {label}: {exc.strerror}", error=True)
+        return 1
+    _say(f"{result.action} {result.path.relative_to(ROOT)} <- {label}")
+    _say(f"offer: {result.path.name}@{result.content_sha256[:8]}")
+    if result.archived:
+        _say(f"  previous version kept in {result.archived.relative_to(ROOT)}")
+    if header.get("status") == "partial":
+        _say(f"  the offer may be incomplete; {ingest_offer.PASTE_HINT}", error=True)
+    for warning in result.warnings:
+        _say(f"  warning: {warning}", error=True)
+    return 0
+
+
+def _fit_score(args: argparse.Namespace) -> int:
+    """Returns 0 if offer.yaml is valid, 1 if it is not, 2 for usage errors."""
+    try:
+        from scripts import fit_score
+        from scripts.lib import io, profile
+    except ModuleNotFoundError as exc:
+        return _missing_dependency(exc)
+    try:
+        directory = io.application_dir(ROOT, args.application)
+        shown = (directory / fit_score.ASSESSMENT).relative_to(ROOT)
+        result = fit_score.run(directory, ROOT)
+    except io.ConfigError as exc:
+        _say(f"error: {exc}", error=True)
+        return 2
+    except (fit_score.FitError, profile.ProfileError) as exc:
+        _say(f"FAILED {args.application}: {exc}", error=True)
+        return 1
+    except OSError as exc:
+        _say(f"FAILED {exc.filename or args.application}: {exc.strerror}", error=True)
+        return 1
+    for problem in result.errors:
+        _say(f"{shown}:{problem.line}: {problem.message}", error=True)
+    for problem in result.warnings:
+        _say(f"{shown}:{problem.line}: warning: {problem.message}", error=True)
+    for note in result.notes:
+        _say(f"warning: {note}", error=True)
+    if result.errors:
+        _say(f"INVALID {shown}: {len(result.errors)} errors, no score", error=True)
+        return 1
+    for line in result.block.split("\n"):
+        print(io.clean_line(line))
+    report = directory.relative_to(ROOT) / fit_score.REPORT
+    _say(f"wrote the score in {report}" if result.report_filled else f"{report} does not exist yet")
+    return 0
+
+
 # ── Rendering ────────────────────────────────────────────────────────────────
 
 
@@ -243,11 +419,35 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("--candidate", help=candidate_help)
     sp.set_defaults(func=lambda args: _ingest(args, webs=[args.url]))
 
-    # ── Fit scoring (Phase 3) ─────────────────────────────────────────────────
-    sp = sub.add_parser("fit-score", help="Quantitative profile-vs-offer coverage -> JSON")
-    sp.add_argument("--candidate", default="default")
-    sp.add_argument("--application", required=True)
-    sp.set_defaults(func=_stub("fit-score"))
+    # ── Profile (Phase 3A) ────────────────────────────────────────────────────
+    sp = sub.add_parser("profile-validate", help="Check profile.yaml against raw/")
+    sp.add_argument("--candidate", help=candidate_help)
+    sp.add_argument(
+        "--draft", action="store_true", help="check profile.draft.yaml and compare both profiles"
+    )
+    sp.set_defaults(func=_profile)
+
+    sp = sub.add_parser("profile-accept", help="Replace profile.yaml with the checked draft")
+    sp.add_argument("--candidate", help=candidate_help)
+    sp.set_defaults(func=lambda args: _profile(args, accept=True))
+
+    # ── Fit analysis (Phase 3B) ───────────────────────────────────────────────
+    sp = sub.add_parser("profile-facts", help="List the facts of the profile that can be cited")
+    sp.add_argument("--candidate", help=candidate_help)
+    sp.set_defaults(func=_profile_facts)
+
+    application_help = "folder name in applications/, e.g. acme-backend"
+    sp = sub.add_parser("offer-save", help="Job offer -> applications/<id>/offer.md")
+    sp.add_argument("--application", required=True, metavar="ID", help=application_help)
+    sp.add_argument("--file", metavar="PATH", help="PDF, DOCX, Markdown or text file")
+    sp.add_argument(
+        "--url", help="public page of the offer; with --file it is only recorded, not visited"
+    )
+    sp.set_defaults(func=_offer_save)
+
+    sp = sub.add_parser("fit-score", help="Check offer.yaml, calculate the score, fill the report")
+    sp.add_argument("--application", required=True, metavar="ID", help=application_help)
+    sp.set_defaults(func=_fit_score)
 
     # ── Rendering (Phase 2) ───────────────────────────────────────────────────
     sp = sub.add_parser("render-pdf", help="cv.md -> cv.pdf (ATS-friendly)")
