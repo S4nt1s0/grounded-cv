@@ -13,9 +13,10 @@ cover letter is asked for (and in English when English is asked for).
 ## Project state
 
 Phases 0 (scaffolding), 1 (ingestion), 2 (rendering), 3A (profile), 3B (fit analysis) and 4 (generation
-of the CV and the cover letter) are done. `ats-check` is a stub. Output is PDF only, no DOCX. The
-roadmap, decisions and pending work are in `docs/PLAN.md`, which is **local only** (gitignored): read it
-if present, update it when closing a phase, and never commit it.
+of the CV and the cover letter) are done, and `/cv` runs them all in one go. Next: Phase 5, ATS validation;
+`ats-check` is a stub. Output is PDF only, no DOCX. The roadmap, decisions and pending work are in
+`docs/PLAN.md`, which is **local only** (gitignored): read it if present, update it when closing a phase, and
+never commit it.
 
 ## Commands
 
@@ -37,6 +38,9 @@ python -m tests.demo_raw [--changed]         # fictitious candidates/demo/raw/, 
 saved), the CV could not be rendered, the offer could not be saved, or the profile or `offer.yaml` is
 not valid or not accepted, 2 usage, configuration or dependency error. `config.yaml` is optional
 (`config.example.yaml`). `GITHUB_TOKEN` is optional and read only from the environment.
+
+**`/cv <offer>` runs everything in one turn**: ingest, profile (only if it is new or something changed), fit,
+CV and letter. The three skills below are its stages, and can be run separately.
 
 The profile is built with the `/cv-profile <id>` skill, which writes `profile.draft.yaml`.
 `profile-validate` checks `profile.yaml`, or the draft with `--draft`; stale references and warnings
@@ -61,6 +65,8 @@ libpangoft2-1.0-0 libharfbuzz-subset0 fonts-liberation`.
 - `cv.py`: CLI. Imports `scripts/` lazily, so that `--help` works without dependencies.
 - `scripts/ingest_{github,doc,web}.py`: each returns a `RawDocument`.
 - `scripts/lib/io.py`: configuration, text cleaning, and the only writer of `raw/`.
+- `.claude/skills/cv/SKILL.md`: the whole flow. It only holds the order and when to ask; the rules of each
+  stage are in the other skills, which it reads. The only one that Claude may start by itself.
 - `.claude/skills/cv-profile/SKILL.md`: builds the profile from `raw/` (extraction, translation,
   checking that each section supports its claim, questions to the user).
 - `scripts/lib/profile.py`: deterministic checks of the profile, and the only writer of `profile.yaml`.
@@ -71,8 +77,8 @@ libpangoft2-1.0-0 libharfbuzz-subset0 fonts-liberation`.
   calculated.
 - `.claude/skills/cv-optimize/SKILL.md`: writes and renders the tailored CV and letter. It is the only check
   that they claim nothing outside the profile, by decision: no script does it.
-- `scripts/lib/mdparse.py`: strict parser of `cv.md` and `cover_letter.md` (format in `docs/CV_FORMAT.md`). Returns
-  ordered blocks with their final text, or every error with its line.
+- `scripts/lib/mdparse.py`: strict parser of `cv.md` and `cover_letter.md` (format in
+  `docs/CV_FORMAT.md`). Returns ordered blocks with their final text, or every error with its line.
 - `scripts/render_pdf.py` + `templates/cv_ats.{html,css}`: draw those blocks as a PDF.
 
 ## `raw/` format
@@ -136,11 +142,12 @@ Every key, with its rules: `schema/profile.schema.yaml` (a test keeps it equal t
 
 ## `cv.md` and `cover_letter.md` format
 
-Full reference: `docs/CV_FORMAT.md`. Example: `examples/cv.example.md`. YAML header, then `##` sections
-titled in the language of `lang` (Experience and Education are required), `### Role — Company` entries
-with an optional `<!-- location | start | end -->` line, and `- ` bullets. Anything not in the reference
-is an error: `mdparse.CvFormatError.problems` lists every `Problem(line, message)`, and no PDF is
-written. A letter has `document: letter` in its header, and only paragraphs.
+Full reference: `docs/CV_FORMAT.md`. Examples: `examples/cv.example.md` and
+`examples/cover_letter.example.md`. YAML header, then `##` sections titled in the language of `lang`
+(Experience and Education are required), `### Role — Company` entries with an optional `<!-- location |
+start | end -->` line, and `- ` bullets. Anything not in the reference is an error:
+`mdparse.CvFormatError.problems` lists every `Problem(line, message)`, and no PDF is written. A letter
+has `document: letter` in its header, and only paragraphs.
 
 ## Rules
 
