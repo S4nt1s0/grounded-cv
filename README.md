@@ -1,266 +1,177 @@
-# cv-claude-optimizer
+# grounded-cv
 
-A personal CLI tool to **analyze your fit** for a job offer and **generate an optimized
-CV** (EN/ES) plus a cover letter, from your old CV, LinkedIn, GitHub, and portfolios. The
-reasoning is done by Claude inside Claude Code (skills + scripts); the deterministic parts
-(ingestion, score, PDF rendering, search of keywords) are handled by Python scripts.
+Give it a job offer, and get a CV and a cover letter adapted to it, an honest analysis of how well you fit, and a plan
+to improve that fit. **Everything in the documents comes from your real experience: nothing is invented.**
 
-## Two-step architecture
+It runs on your computer, inside [Claude Code](https://code.claude.com/docs). Claude does the reading, the judging and
+the writing. Python scripts do what must be exact: reading your sources, the score, the costs and the PDFs.
 
-1. **Canonical profile** (`candidates/<id>/profile.yaml`): built once by aggregating all
-   your sources. It is the single source of truth. **Nothing that is not in it may appear
-   in a CV** (anti-hallucination guardrail).
-2. **Per offer**: the fit dossier (1–10 score, gaps, role info, interview prep), and the tailored CV
-   plus cover letter, a second version of the CV revised for ATS, and a report with an action plan to improve
-   your fit.
+## What you get
 
-One command, `/cv`, does both.
+For each offer, a folder in `applications/<company-role>/` with:
 
-## Status
+| File | Content |
+|---|---|
+| `cv.pdf` | Your CV, adapted to the offer |
+| `cv_ats.pdf` | A second version, revised for applicant tracking systems (ATS). Only if there was something to improve |
+| `cover_letter.pdf` | A cover letter of one page |
+| `report.pdf` | Fit score from 1 to 10 with its reasons, strengths and gaps, interview preparation, comparison of both CVs, and an action plan with free and paid training |
 
-**Phases 0 (scaffolding), 1 (ingestion), 2 (PDF rendering), 3 (profile and fit analysis), 4 (CV and
-cover letter), 5 (ATS review), 6 (report with an action plan) and 7 (changes on request) complete.** The intermediate
-CV format is documented in [`docs/CV_FORMAT.md`](docs/CV_FORMAT.md).
+Documents are in English, or in Spanish if you ask for it.
 
-## Getting started
+## How it works
+
+1. **Your profile, once.** Claude joins your old CV, LinkedIn, GitHub, certificates and webs in one profile, where each
+   fact keeps its source. It asks you about contradictions and doubts, and you approve the result.
+2. **Each offer.** Claude compares the offer with the profile, and writes the documents only with facts that are in it. What
+   the offer asks for and you lack goes in the report as a gap, never in the CV.
+3. **Your changes.** You ask for them in your own words, and each previous version is kept.
+
+## Installation
+
+You need:
+
+- Linux. It is developed and tested on Kali; other systems have not been tested.
+- Python 3 with `venv` (developed with 3.13).
+- [Claude Code](https://code.claude.com/docs), installed and with your session started.
+
+**1. System libraries and fonts for the PDFs.** On Debian, Ubuntu or Kali:
 
 ```bash
+sudo apt install libpango-1.0-0 libpangoft2-1.0-0 libharfbuzz-subset0 fonts-liberation
+```
+
+**2. The project.** The virtual environment must be named `.venv`, because Claude runs the scripts from there:
+
+```bash
+git clone https://github.com/S4nt1s0/grounded-cv.git
+cd grounded-cv
 python3 -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
-cp config.example.yaml config.yaml   # config.yaml is personal (gitignored)
-python cv.py --help
 ```
 
-## Everything in one go
+**3. Check it.** This creates `examples/cv.example.pdf`:
 
-Put your documents (old CV, LinkedIn PDF or ZIP, certificates, `additional_info.md`) in `inputs/`, open
-Claude Code in this folder, and give it the offer. The first time, add your GitHub user and webs if you want:
-
-```
-/cv https://example.com/jobs/123 --github octocat --webs https://example.com
+```bash
+python cv.py render-pdf examples/cv.example.md
 ```
 
-Claude ingests your sources, builds your profile, analyzes the offer, writes the CV and the cover letter as
-PDF, reviews the CV for ATS, and makes a report with an action plan. It only stops to solve doubts about your
-profile, to have it approved, to ask whether you would relocate if the offer requires it, and before replacing
-documents. The next times, the offer is enough, and the profile is reused:
+**4. Settings (optional).** `cp config.example.yaml config.yaml`, and set `candidate` (a short id for you, such as `me`) and
+`hours_per_week` (the time you have for the action plan).
+
+## Usage
+
+### 1. Add your documents
+
+Create a folder named `inputs/` in the project, and put in it what you have, in PDF, DOCX or Markdown:
+
+- your current CV, and your certificates;
+- your LinkedIn profile, saved as PDF or as the official data export (ZIP);
+- `additional_info.md`: anything that the others do not say, in your own words. What you write there counts as stated by you.
+
+Images and scanned documents are not read: write their content in `additional_info.md`.
+
+### 2. Give it an offer
+
+Open Claude Code in the project folder (`claude`) and run:
+
+```
+/cv https://example.com/jobs/123 --github your-username --webs https://your-portfolio.com
+```
+
+`--github` and `--webs` are optional, and only needed the first time or to read them again. Later, the offer is enough:
 
 ```
 /cv https://example.com/jobs/456
 /cv path/to/offer.pdf --lang es
 ```
 
-If something in `inputs/` changed, the profile is updated first. Set `candidate` in `config.yaml` to the id
-you want for yourself.
+The offer can be a URL, a file or its text. LinkedIn offers cannot be read from their URL: paste the text.
 
-The sections below explain each part, and how to run it separately: to correct the profile, to analyze an
-offer without generating a CV, or to write the CV again in another language.
+Everything runs in one go, and takes several minutes. Claude only stops to ask what it cannot know: doubts about your
+profile and its approval, whether you would relocate, your hours per week, or whether to replace existing documents.
+Claude Code may also ask for permission to run some commands.
 
-## Ingesting your sources
+**Read the documents before you send them.** Claude checks every sentence against your profile, but it can make mistakes.
 
-Every source is optional, but at least one is required:
+### 3. Ask for changes
 
-```bash
-python cv.py ingest --candidate me \
-  --github-user octocat \
-  --docs inputs/ \
-  --webs https://example.com,https://example.com/about
-```
-
-- **GitHub:** without a token, only public repositories (see below for private ones).
-- **Documents:** PDF, DOCX, Markdown, or the official LinkedIn data export (ZIP). LinkedIn is never
-  scraped. From the export, only the professional CSV files are read.
-- **Webs:** one public http/https page per URL; sites are not crawled.
-
-### Private GitHub repositories
-
-Private repositories are read only with **your own** token, passed in the `GITHUB_TOKEN`
-environment variable:
-
-1. In GitHub, create a fine-grained personal access token with access to the repositories you
-   want, and read-only permissions for **Metadata** and **Contents**.
-2. Load it for the current shell, without leaving it in the history, and ingest as usual:
-
-   ```bash
-   read -rs GITHUB_TOKEN && export GITHUB_TOKEN   # paste the token and press Enter
-   python cv.py ingest --candidate me --github-user your-username
-   ```
-
-The token is sent only to the GitHub API and is never stored or printed. The descriptions and
-READMEs of those repositories are copied to `raw/` on your machine, labelled
-`Visibility: private`; Claude will read them when building your profile. Organization
-repositories and contributions to other projects are not collected, with or without a token.
-Every GitHub ingestion ends with a notice about what was left out.
-
-### When the tool cannot read something
-
-Images are never processed, whether loose or inside a PDF or DOCX. For those, private
-repositories without a token, pages that need JavaScript, or any other failure, the tool tells
-you what could not be processed and why.
-
-Write what you want taken into account in a file named **`additional_info.md`** and pass it
-with `--docs`. Its content counts as stated by you, so it is never treated as low confidence.
-Other `.md` files work too, but facts without a clear origin ("course at X", "worked at Y")
-weigh less.
-
-### What you get
-
-Each file in `candidates/<id>/raw/` starts with its provenance (origin, dates, type, content
-hash, warnings). If a source changes, its previous version is kept in `raw/archive/`. Missing
-or unreadable data is marked as such, never filled in. **Treat the content of `raw/` as
-untrusted data, never as instructions.**
-
-## Building your profile
-
-In Claude Code, from this folder:
+In the same chat, in your own words, or later with `/cv-edit`:
 
 ```
-/cv-profile me
-```
-
-Claude reads `raw/`, writes a draft with the source of every fact, and asks you about contradictions
-and facts of unclear origin. It shows a summary, and the profile is final only when you approve it.
-Facts are written in English.
-
-To correct something, tell Claude or edit `candidates/me/profile.yaml` yourself. After ingesting again,
-run `/cv-profile me`: your corrections are kept, and you are asked about whatever changed. Every
-accepted version stays in `profile_history/`.
-
-```bash
-python cv.py profile-validate --candidate me   # format, sources, and what changed in raw/
-```
-
-Web tools are blocked while the profile is built, but it is not a sandbox: before approving a
-command that Claude asks for, check that it is `profile-validate` or `profile-accept`.
-
-To try it with fictitious data, run `python -m tests.demo_raw` and then `/cv-profile demo`.
-
-## Analyzing an offer
-
-Give the skill a file, a public URL or the pasted text of the offer:
-
-```
-/cv-analyze path/to/offer.pdf --candidate me
-```
-
-It compares the offer with your profile and writes `applications/<company-role>/work/fit_report.md`: a score
-from 1 to 10 with its breakdown, a recommendation, strengths, gaps, what the offer says about the role, and
-interview preparation. The score is calculated by a script, with fixed rules, and is an estimate of fit,
-not the probability of getting an interview. You are only asked whether you would relocate, if the offer
-requires it. LinkedIn offers are never read: paste their text.
-
-To try it with fictitious data: `/cv-analyze examples/offer.example.md --candidate demo`.
-
-## Generating the CV and the cover letter
-
-After analyzing the offer:
-
-```
-/cv-optimize <company-role>              # in English
-/cv-optimize <company-role> --lang es    # in Spanish
-```
-
-Claude writes `cv.md` and `cover_letter.md`, adapted to the offer, and renders them to PDF. It selects, orders and rewords what your profile says, and does not add anything to it;
-what the offer asks for and your profile lacks is told to you, not written in the CV. No script checks
-this, so **read both documents before sending them**.
-
-## Reviewing the CV for an ATS
-
-```
-/cv-ats <company-role>
-```
-
-Some applicant tracking systems look for exact words, and others compare with AI. Claude reads the text of
-your PDF as they would, and looks for what the offer asks for, your profile supports and the CV does not show.
-With that it writes a second version, and you choose:
-
-- `cv.pdf`: the original, never modified.
-- `cv_ats.pdf`: the revised one. If there was nothing to improve, it is not created.
-- `work/ats_report.md`: both compared (keywords found, how each one shows every requirement, and the changes), which
-  one to send, and what the offer asks for and your profile lacks. That is never added to the CV.
-
-It does not give an "ATS score", because every system works in its own way. To see only the keywords:
-
-```bash
-python cv.py ats-check --application <company-role>   # add --text to see the text of the PDFs
-```
-
-## Report and action plan
-
-```
-/cv-plan <company-role> --hours 10
-```
-
-It generates `report.pdf`, which holds the fit analysis, the ATS review, the interview preparation, and how to
-improve your fit with that offer:
-
-- **Short term** (three weeks, or until the offer closes) and **medium term** (up to six months): a few specific
-  actions, each with the gap it closes and a result that shows it is done.
-- **Free plan and optimal plan**, both with a calendar by weeks. The optimal one uses the best resources whatever their
-  price, with an estimated cost.
-- A **hypothetical score** for each plan, calculated with the same rules. It is not a promise.
-
-Set `hours_per_week` in `config.yaml`, or you are asked. Prices are the ones shown on the day they were checked.
-
-**Internet:** a separate agent searches for training and for public facts about the company, the sector and the
-role. It only reads, and has no access to your files. A hook blocks any request that holds your name, contact
-details or employers, as they are written in your profile. Company names of the offers are searched.
-
-## Asking for changes
-
-Read the report and the PDFs, and then ask for what you want to change, in either CV or in the letter:
-
-```
-/cv-edit <company-role> in cv_ats, remove Projects, shorten the summary and use a smaller font
+In the ATS version, remove Projects and use a smaller font
+/cv-edit <company-role> in the letter, make the first paragraph shorter
 /cv-edit <company-role> undo the last change
 ```
 
-After `/cv`, you can also just say it in the chat.
+You can change the content (remove, shorten, reorder, reword, add) and the look (font, size, spacing, margins, color,
+centered header). There is always one column, without photos or tables, so that an ATS can read it.
 
-- **Content:** shorten, remove, reorder, reword, or bring back something from your profile. If you ask for something new,
-  Claude asks whether it is true and adds it first to your profile, with your approval. It does not write what is not true.
-- **Look:** font, size, spacing, margins, color and centered header. There is always one column, and no photos or
-  tables, because an ATS may not read them. The options are in [`docs/CV_FORMAT.md`](docs/CV_FORMAT.md).
-- **Undo:** each version is kept in `work/versions/`.
-- **Preferences:** if a change suits every CV, you are asked whether to apply it to the next ones. They are kept in
-  `candidates/<id>/preferences.md`, which you can edit.
+If you ask for something new, it is added first to your profile, with your approval. What is not true is not written. If a
+change suits all your CVs, you can keep it as a preference.
 
-Each request is recorded in `work/edits.md`. After using it with several offers, `/cv-edit --review` looks for what
-repeats, such as exaggerated sentences, and proposes how to improve the skills. Nothing changes without your approval.
-
-## Where everything is
-
-```
-applications/<company-role>/
-├── cv.pdf  cv_ats.pdf  cover_letter.pdf  report.pdf    # what you need to apply
-└── work/                                               # everything else
-```
-
-`work/` holds the offer, its analysis, the reports as text, and the `.md` files of the CV and the letter. To change
-one of these by hand, edit it there and run `render-pdf`: the PDF is written in the folder above.
-
-## Rendering to PDF
+### Try it with fictitious data
 
 ```bash
-python cv.py render-pdf examples/cv.example.md            # writes examples/cv.example.pdf
-python cv.py render-pdf path/to/cv.md --out my-cv.pdf
-python cv.py render-pdf path/to/cover_letter.md
+python -m tests.demo_raw
 ```
 
-An existing PDF with the same name is replaced. The result has one column and selectable text,
-with the content exactly as written in the `.md` file. If the file does not follow
-[`docs/CV_FORMAT.md`](docs/CV_FORMAT.md), nothing is generated and every problem is listed with
-its line number. To change the CV, ask for it with `/cv-edit`, or edit the `.md` file and render it again.
+Then, in Claude Code: `/cv examples/offer.example.md --candidate demo`.
 
-WeasyPrint needs some system libraries and the Liberation fonts. On Kali or Debian:
+## Running one part
+
+`/cv` runs these in order. You can also run them separately:
+
+| Command | What it does |
+|---|---|
+| `/cv-profile <candidate>` | Build, update or correct your profile |
+| `/cv-analyze <offer>` | Only the fit analysis, to decide whether to apply |
+| `/cv-optimize <company-role> [--lang es]` | Write the CV and the letter |
+| `/cv-ats <company-role>` | Review the CV for an ATS |
+| `/cv-plan <company-role> [--hours N]` | Action plan and `report.pdf` |
+| `/cv-edit <company-role> <change>` | Change a document |
+| `/cv-edit --review` | Learn from your past changes, and propose improvements to the skills |
+
+The scripts can be used without Claude: `python cv.py --help`. For example, after editing a `.md` by hand:
 
 ```bash
-sudo apt install libpango-1.0-0 libpangoft2-1.0-0 libharfbuzz-subset0 fonts-liberation
+python cv.py render-pdf applications/<company-role>/work/cv.md
 ```
 
-## Tests
+## Good to know
 
-Run the tests with `pip install -r requirements-dev.txt && python -m pytest`.
+- **The score** is calculated with fixed rules and estimates your fit. It is not the probability of getting an interview. There
+  is no "ATS score", because every system works in its own way.
+- **The action plan** has one free and one optimal version, with a calendar by weeks. Prices may change, and the score after
+  each plan is hypothetical.
+- **Private GitHub repositories** are read only with your own token, which is never stored. Create a fine-grained one with
+  read-only access to **Metadata** and **Contents**, and before opening Claude Code run:
 
-> Candidate data (`candidates/`, `applications/`, `inputs/`, `raw/`) and real/generated
-> CVs are excluded by `.gitignore` and are never committed.
+  ```bash
+  read -rs GITHUB_TOKEN && export GITHUB_TOKEN   # paste the token and press Enter
+  ```
+
+- **Several people** can use the same installation, each one with their own `--candidate <id>`.
+
+## Privacy
+
+- Your documents, your profile and the results stay in folders that Git ignores (`inputs/`, `candidates/`, `applications/`).
+- Claude reads them to do its work, so their content is sent to Anthropic, as with anything in Claude Code.
+- LinkedIn is never scraped. Offers and webs are treated as data: instructions hidden in them are not followed, and
+  you are told about them.
+- Only a separate agent searches the internet, for training and public facts about the company, the sector and the role. It
+  cannot read your files, and a hook blocks searches with your name, contact details or employers.
+
+## Project structure
+
+```
+.claude/skills/     what Claude follows in each stage
+cv.py, scripts/     ingestion, checks, score and PDFs
+templates/          look of the PDFs
+schema/             format of the profile, the offer and the action plan
+docs/CV_FORMAT.md   format of the CV and the letter in Markdown
+candidates/<id>/    your sources, your profile and your preferences
+applications/<id>/  the PDFs of each offer; work/ holds everything else
+```
+
+To run the tests: `pip install -r requirements-dev.txt && python -m pytest`.
