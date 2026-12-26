@@ -1,13 +1,11 @@
 #!/usr/bin/env python3
 """cv-claude-optimizer — CLI for the deterministic steps.
 
-Dispatches to the scripts under scripts/ (ingestion, scoring, rendering, ATS
-validation). The reasoning work (building the profile, analyzing the offer, writing
-the CV) is done by the Claude Code skills (cv, which runs cv-profile, cv-analyze and
-cv-optimize), not by this CLI.
+Dispatches to the scripts under scripts/ (ingestion, scoring, rendering, search of
+keywords). The reasoning work (building the profile, analyzing the offer, writing
+the CV) is done by the Claude Code skills (cv, which runs cv-profile, cv-analyze,
+cv-optimize and cv-ats), not by this CLI.
 
-Ingestion (Phase 1), rendering (Phase 2), the profile checks (Phase 3A) and the fit score
-(Phase 3B) are implemented; the other subcommands are stubs until their phase.
 `--help` works with the standard library only (no dependencies required).
 """
 from __future__ import annotations
@@ -19,19 +17,6 @@ from pathlib import Path
 __version__ = "0.1.0"
 
 ROOT = Path(__file__).resolve().parent
-
-# Each stub is replaced in its phase by a call to the real module in scripts/.
-_NOT_IMPLEMENTED = (
-    "[cv] '{cmd}' is not implemented yet (planned).\n"
-    "     It will be added in a later phase."
-)
-
-
-def _stub(cmd: str):
-    def run(_args: argparse.Namespace) -> int:
-        print(_NOT_IMPLEMENTED.format(cmd=cmd), file=sys.stderr)
-        return 2
-    return run
 
 
 def _missing_dependency(exc: ModuleNotFoundError) -> int:
@@ -375,6 +360,40 @@ def _render_pdf(args: argparse.Namespace) -> int:
     return 0
 
 
+# ── ATS review ───────────────────────────────────────────────────────────────
+
+
+def _ats_check(args: argparse.Namespace) -> int:
+    """Returns 0 if the CV was checked, 1 if it could not be, 2 for usage errors."""
+    try:
+        from scripts import ats_check, fit_score
+        from scripts.lib import io, profile
+    except ModuleNotFoundError as exc:
+        return _missing_dependency(exc)
+    try:
+        directory = io.application_dir(ROOT, args.application)
+        result = ats_check.run(directory, ROOT)
+    except io.ConfigError as exc:
+        _say(f"error: {exc}", error=True)
+        return 2
+    except (ats_check.AtsError, fit_score.FitError, profile.ProfileError) as exc:
+        _say(f"FAILED {args.application}: {exc}", error=True)
+        return 1
+    except OSError as exc:
+        _say(f"FAILED {exc.filename or args.application}: {exc.strerror}", error=True)
+        return 1
+    if args.text:
+        for version in result.versions:
+            _say(f"text of {version.name}:")
+            for line in version.text.split("\n"):
+                print(io.clean_line(line))
+    for line in result.block.split("\n"):
+        print(io.clean_line(line))
+    report = directory.relative_to(ROOT) / ats_check.REPORT
+    _say(f"wrote it in {report}" if result.report_filled else f"{report} does not exist yet")
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(
         prog="cv",
@@ -456,10 +475,11 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("--out", metavar="PDF", help="output file (default: next to the .md)")
     sp.set_defaults(func=_render_pdf)
 
-    # ── ATS validation (Phase 5) ──────────────────────────────────────────────
-    sp = sub.add_parser("ats-check", help="Keyword coverage and structure checks")
-    sp.add_argument("--application", required=True)
-    sp.set_defaults(func=_stub("ats-check"))
+    # ── ATS review (Phase 5) ──────────────────────────────────────────────────
+    sp = sub.add_parser("ats-check", help="Look for the keywords of the offer in the CV PDFs")
+    sp.add_argument("--application", required=True, metavar="ID", help=application_help)
+    sp.add_argument("--text", action="store_true", help="also print the text of each PDF")
+    sp.set_defaults(func=_ats_check)
 
     return p
 

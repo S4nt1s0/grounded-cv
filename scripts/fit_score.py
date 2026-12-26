@@ -483,7 +483,7 @@ def score(requirements: list[Requirement]) -> Score:
 # ── Report ───────────────────────────────────────────────────────────────────
 
 
-def _cell(text: str | None) -> str:
+def cell(text: str | None) -> str:
     """Untrusted text inside a table: it cannot add cells, HTML or a marker."""
     return io.clean_line(text or "").replace("<", "&lt;").replace("|", "\\|")
 
@@ -503,7 +503,7 @@ def render(offer: Offer, result: Score, notes: list[str]) -> str:
         if req.is_permit and req.priority == "must" and not req.provided and req.status != "met":
             lines += [
                 "",
-                f"> **Warning: required permit.** The offer asks for \"{_cell(req.quote)}\" and the "
+                f"> **Warning: required permit.** The offer asks for \"{cell(req.quote)}\" and the "
                 "profile does not show it. You may be rejected even if you meet everything else.",
             ]
     if result.value is not None:
@@ -540,13 +540,13 @@ def render(offer: Offer, result: Score, notes: list[str]) -> str:
             status += f", {'shown' if req.status == 'met' else 'not shown'} in the profile"
         if req.low:
             status += ", low confidence"
-        evidence = [_cell(key) for key in dict.fromkeys(req.evidence + req.direct + req.related)]
+        evidence = [cell(key) for key in dict.fromkeys(req.evidence + req.direct + req.related)]
         if req.years:
             evidence.append(f"{req.years.text()}")
         if req.kind == "relocation" and offer.relocation and not req.evidence:
             evidence.append(f"your answer: {offer.relocation['answer']}")
         priority = f"{req.priority} (assumed)" if req.priority_basis == "assumed" else req.priority
-        lines.append(f"| {_cell(req.name)} | {priority} | {status} | {'; '.join(evidence) or '-'} |")
+        lines.append(f"| {cell(req.name)} | {priority} | {status} | {'; '.join(evidence) or '-'} |")
     if any(req.years for req in offer.requirements):
         lines += [
             "",
@@ -554,7 +554,7 @@ def render(offer: Offer, result: Score, notes: list[str]) -> str:
             f"{offer.data['assessed_on']}. For a technology the whole job counts, so it is a "
             "maximum.",
         ]
-    lines += ["", *(f"- Note: {_cell(note)}" for note in notes)]
+    lines += ["", *(f"- Note: {cell(note)}" for note in notes)]
     lines.append(
         f"- Based on {offer.data['offer']} and {offer.data['profile']}, "
         f"assessed on {offer.data['assessed_on']}."
@@ -562,13 +562,14 @@ def render(offer: Offer, result: Score, notes: list[str]) -> str:
     return "\n".join(lines)
 
 
-def _fill(path: Path, block: str) -> None:
+def fill(path: Path, block: str, start: str, end: str) -> None:
+    """Replace what a report has between its two markers."""
     text = path.read_text(encoding="utf-8")
-    if text.count(START) != 1 or text.count(END) != 1 or text.index(START) > text.index(END):
-        raise FitError(f"{path.name} needs one '{START}' line followed by one '{END}' line")
-    before, rest = text.split(START)
-    after = rest.split(END)[1]
-    io.write_atomic(path, f"{before}{START}\n{block}\n{END}{after}".encode("utf-8"))
+    if text.count(start) != 1 or text.count(end) != 1 or text.index(start) > text.index(end):
+        raise FitError(f"{path.name} needs one '{start}' line followed by one '{end}' line")
+    before, rest = text.split(start)
+    after = rest.split(end)[1]
+    io.write_atomic(path, f"{before}{start}\n{block}\n{end}{after}".encode("utf-8"))
 
 
 # ── Entry points ─────────────────────────────────────────────────────────────
@@ -611,8 +612,8 @@ def _read_offer(directory: Path) -> tuple[str, str]:
     return "\n".join(f"{s.title}\n{s.text}" for s in sections), digest[:8]
 
 
-def run(directory: Path, root: Path) -> Result:
-    """Check offer.yaml, calculate the score and, if fit_report.md exists, write it there."""
+def check(directory: Path, root: Path) -> Result:
+    """Check offer.yaml against the current offer and profile, without a score."""
     path = directory / ASSESSMENT
     if not path.is_file():
         raise FitError(f"{ASSESSMENT} does not exist; the cv-analyze skill writes it")
@@ -637,13 +638,18 @@ def run(directory: Path, root: Path) -> Result:
             errors.append(
                 Problem(1, f"'{key}' is not the current one ({current}): assess it again")
             )
-    if errors:
-        return Result(sorted(set(errors)), warnings, notes)
+    return Result(sorted(set(errors)), warnings, notes, offer)
 
-    result = score(offer.requirements)
-    block = render(offer, result, notes)
+
+def run(directory: Path, root: Path) -> Result:
+    """Check offer.yaml, calculate the score and, if fit_report.md exists, write it there."""
+    result = check(directory, root)
+    if result.errors:
+        return result
+    result.score = score(result.offer.requirements)
+    result.block = render(result.offer, result.score, result.notes)
     report = directory / REPORT
-    filled = report.is_file()
-    if filled:
-        _fill(report, block)
-    return Result([], warnings, notes, offer, result, block, filled)
+    result.report_filled = report.is_file()
+    if result.report_filled:
+        fill(report, result.block, START, END)
+    return result

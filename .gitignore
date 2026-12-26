@@ -22,6 +22,8 @@ offer.yaml
 fit_report.md
 cover_letter.md
 cv.md
+cv_ats.md
+ats_report.md
 # loose notes, pictures and exports in the root (only the project's own .md files are kept)
 /*.md
 !/README.md

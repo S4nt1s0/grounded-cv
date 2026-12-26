@@ -1,8 +1,8 @@
 ---
 name: cv
-description: Do everything for a job application in one go - ingest the sources, build or update the profile, analyze the offer, and write the tailored CV and cover letter as PDF. Use it when the user gives a job offer (URL, file or text) to apply for, or their sources (documents, GitHub, webs) to build their profile.
+description: Do everything for a job application in one go - ingest the sources, build or update the profile, analyze the offer, write the tailored CV and cover letter as PDF, and review the CV for an ATS. Use it when the user gives a job offer (URL, file or text) to apply for, or their sources (documents, GitHub, webs) to build their profile.
 argument-hint: "[offer URL, file or pasted text] [--github USER] [--webs URL1,URL2] [--docs PATH] [--candidate id] [--lang en|es]"
-allowed-tools: Bash(.venv/bin/python cv.py profile-validate *) Bash(.venv/bin/python cv.py profile-facts *) Bash(.venv/bin/python cv.py fit-score *) Bash(.venv/bin/python cv.py render-pdf *)
+allowed-tools: Bash(.venv/bin/python cv.py profile-validate *) Bash(.venv/bin/python cv.py profile-facts *) Bash(.venv/bin/python cv.py fit-score *) Bash(.venv/bin/python cv.py render-pdf *) Bash(.venv/bin/python cv.py ats-check *)
 disallowed-tools: WebFetch WebSearch Agent Workflow mcp__* Bash(curl *) Bash(wget *)
 ---
 
@@ -23,7 +23,7 @@ completely, with its limits and checks, except for what is said here:
 
 - its arguments are the ones of this run;
 - where it says to stop so that the user runs another skill, do that stage yourself and go on;
-- its last step, telling the user, is replaced by stage 5.
+- its last step, telling the user, is replaced by stage 6.
 
 ## When to stop and ask
 
@@ -31,7 +31,8 @@ Only for these, always with `AskUserQuestion`, so that the turn goes on:
 
 - the doubts about the profile and its approval (stage 2), only if the profile is new or changes;
 - whether they would relocate, if the offer requires it (stage 3);
-- whether to replace a CV or a letter that already exists for this offer (stage 4);
+- whether to replace what already exists for this offer: the CV, the letter or the revised CV (stages 4 and
+  5). One question for all of them, before stage 4;
 - something without which it is impossible to go on: no source at all, an offer that cannot be read.
 
 A poor fit is not a reason to stop.
@@ -73,20 +74,28 @@ If the user gave no offer, stop here: tell them the profile is ready and that se
 
 ## 3. Fit: `.claude/skills/cv-analyze/SKILL.md`
 
-Several offers: do stages 3 and 4 completely for each one, in its own folder, before the next.
+Several offers: do stages 3 to 5 completely for each one, in its own folder, before the next.
 
 ## 4. CV and cover letter: `.claude/skills/cv-optimize/SKILL.md`
 
 By now you have read the sources, but they are not what the CV is written from: **only `profile.yaml` is**.
 Read it again, and do the check of every claim (step 5 of that skill) in full.
 
-## 5. Tell the user
+If the user prefers to keep the existing documents, do not write them again: go to stage 5 with them.
+
+## 5. ATS review: `.claude/skills/cv-ats/SKILL.md`
+
+Always, also when nothing had to be changed in the CV: its verdict is part of the result.
+
+## 6. Tell the user
 
 Once, in their language and briefly:
 
 - the score and the recommendation as printed, and the permit warning if there is one;
 - why: main strengths, main gaps, and red flags of the offer;
-- where the CV, the letter and `fit_report.md` are;
+- the verdict of the ATS review: which of the two versions of the CV to send, and what really improved, or
+  that nothing did;
+- where `cv.pdf`, `cv_ats.pdf`, the letter, `fit_report.md` and `ats_report.md` are;
 - what was given priority in the CV, and what was left out;
 - what the offer asks for and the profile does not show. If any of it is true, they only have to say so here:
   write nothing in their name, but offer to add it to the profile and generate everything again;

@@ -99,7 +99,8 @@ location as the CV, today's date, the company as `recipient` and the role as `su
   profile; about the company, only what the offer says. No knowledge from outside, and no motives, feelings or
   anecdotes that the user has not stated: explain the interest through the work.
 - If an important requirement is missing, do not hide it with ambiguous wording. Leave it out, or say in
-  one sentence what real experience is closest to it.
+  one sentence what real experience is closest to it. **Never write "I have not done X"** unless the user said
+  so: that the profile does not show it does not mean that they have not done it.
 - Direct and natural: no clichés ("passionate", "perfect fit") and no flattery. Never mention the score or the analysis.
 
 ## 5. Check every claim
@@ -123,8 +124,11 @@ The letter has one page. The CV should have one; if it is longer, shorten it in 
 
 1. remove the skills that matter least for the offer;
 2. put the languages in one line: `- **Spanish** (native), **English** (C1)`;
-3. shorten the summary, or remove it;
+3. shorten the summary to one or two sentences;
 4. remove the least relevant bullets of old jobs, projects and certifications.
+
+Keep the summary: it is the part most adapted to the offer. Remove it only if there is no other way to fit in
+two pages.
 
 Never remove what answers a requirement of the offer to save space: if what is left is all relevant, two
 pages are fine. Never more than two. After any change, repeat the check of step 5 on what changed.
@@ -138,4 +142,5 @@ In their language and briefly:
 - requirements that the CV does not show because the profile does not, and low-confidence facts not used. If
   they are true, they can be added or confirmed with `/cv-profile`, and then `/cv-analyze` and this skill again;
 - the recommendation of the analysis if it is not `apply`, and the permit warning if there is one;
+- if there is a `cv_ats.md`, that it comes from the previous CV, and `/cv-ats <id>` updates it;
 - that they should read both documents before sending them.
