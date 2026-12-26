@@ -1,4 +1,4 @@
-# cv-claude-optimizer — dependencies of the deterministic scripts
+# grounded-cv — dependencies of the deterministic scripts
 
 # The minimum versions leave out known vulnerabilities that this project could be exposed to.
 

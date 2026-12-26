@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""cv-claude-optimizer — CLI for the deterministic steps.
+"""grounded-cv — CLI for the deterministic steps.
 
 Dispatches to the scripts under scripts/ (ingestion, scoring, rendering, search of
 keywords). The reasoning work (building the profile, analyzing the offer, writing

@@ -161,7 +161,7 @@ def _open(address: str, port: int, parts: SplitResult):
         urlunsplit(("", "", parts.path, parts.query, "")),
         headers={
             "Host": parts.netloc,
-            "User-Agent": "cv-claude-optimizer",
+            "User-Agent": "grounded-cv",
             "Accept": "text/html,application/xhtml+xml,text/plain;q=0.8",
             "Accept-Encoding": "gzip",
         },
