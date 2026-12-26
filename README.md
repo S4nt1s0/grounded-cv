@@ -1,5 +1,7 @@
 # grounded-cv
 
+[![Checks](https://github.com/S4nt1s0/grounded-cv/actions/workflows/checks.yml/badge.svg)](https://github.com/S4nt1s0/grounded-cv/actions/workflows/checks.yml)
+
 Give it a job offer, and get a CV and a cover letter adapted to it, an honest analysis of how well you fit, and a plan
 to improve that fit. **Everything in the documents comes from your real experience: nothing is invented.**
 
