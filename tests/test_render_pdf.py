@@ -106,6 +106,33 @@ def test_no_resource_is_loaded(url, tag):
         render_pdf.html_to_pdf(tag.format(url))
 
 
+# ── Style ────────────────────────────────────────────────────────────────────
+
+
+STYLES = {
+    "small": "font: serif\n  size: 9\n  spacing: compact\n  margins: 10",
+    "large": 'size: 12\n  spacing: relaxed\n  header: center\n  accent: "#1F4E8C"',
+}
+
+
+@pytest.mark.parametrize("name", STYLES)
+@pytest.mark.parametrize("source", [SPANISH, LETTER], ids=["cv", "letter"])
+def test_a_style_changes_the_look_and_not_the_text(source, name):
+    plain, before = render(source)
+    document, pdf = render(source.replace("lang:", f"style:\n  {STYLES[name]}\nlang:", 1))
+    assert document.blocks == plain.blocks
+    text, expected = (squash("".join(p.extract_text() for p in x.pages)) for x in (pdf, before))
+    assert text == expected
+    fonts = {char["fontname"].split("+")[-1] for char in pdf.pages[0].chars}
+    assert any("Serif" in font for font in fonts) is (name == "small")
+    size, old = (max(c["bottom"] for c in x.pages[0].chars) for x in (pdf, before))
+    assert size < old if name == "small" else size > old
+
+
+def test_without_a_style_nothing_is_added():
+    assert render_pdf.style_css({}) == ""
+
+
 # ── Command line ─────────────────────────────────────────────────────────────
 
 

@@ -396,8 +396,42 @@ def _ats_check(args: argparse.Namespace) -> int:
                 print(io.clean_line(line))
     for line in result.block.split("\n"):
         print(io.clean_line(line))
+    for warning in result.warnings:
+        _say(f"warning: {warning}", error=True)
     report = directory.relative_to(ROOT) / ats_check.REPORT
     _say(f"wrote it in {report}" if result.report_filled else f"{report} does not exist yet")
+    return 0
+
+
+# ── Versions of a document ────────────────────────────────────────────────────
+
+
+def _versions(args: argparse.Namespace) -> int:
+    """Returns 0 if it was done, 1 if it could not be, 2 for usage errors."""
+    try:
+        from scripts import versions
+        from scripts.lib import io
+    except ModuleNotFoundError as exc:
+        return _missing_dependency(exc)
+    try:
+        directory = io.work_dir(ROOT, args.application)
+        if args.restore is not None:
+            saved, restored = versions.restore(directory, args.document, args.restore)
+            _say(f"kept the current one as version {saved}, and restored version {restored}")
+            _say(f"run render-pdf to update the PDF of {args.document}.md")
+        elif args.save:
+            _say(f"{args.document}.md is version {versions.save(directory, args.document)}")
+        for number, when in versions.listing(directory, args.document):
+            _say(f"version {number}, saved on {when}")
+    except io.ConfigError as exc:
+        _say(f"error: {exc}", error=True)
+        return 2
+    except versions.VersionError as exc:
+        _say(f"FAILED {args.application}: {exc}", error=True)
+        return 1
+    except OSError as exc:
+        _say(f"FAILED {exc.filename or args.application}: {exc.strerror}", error=True)
+        return 1
     return 0
 
 
@@ -534,6 +568,15 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("--application", required=True, metavar="ID", help=application_help)
     sp.add_argument("--text", action="store_true", help="also print the text of each PDF")
     sp.set_defaults(func=_ats_check)
+
+    # ── Changes to a document (Phase 7) ───────────────────────────────────────
+    sp = sub.add_parser("versions", help="List, save or restore the versions of a .md document")
+    sp.add_argument("--application", required=True, metavar="ID", help=application_help)
+    sp.add_argument("--document", required=True, choices=("cv", "cv_ats", "cover_letter"))
+    group = sp.add_mutually_exclusive_group()
+    group.add_argument("--save", action="store_true", help="keep a copy of the current one")
+    group.add_argument("--restore", type=int, metavar="N", help="put version N back")
+    sp.set_defaults(func=_versions)
 
     # ── Report (Phase 6) ──────────────────────────────────────────────────────
     sp = sub.add_parser("report-pdf", help="Fit, ATS review and action plan -> report.pdf")

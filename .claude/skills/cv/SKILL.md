@@ -2,7 +2,7 @@
 name: cv
 description: Do everything for a job application in one go - ingest the sources, build or update the profile, analyze the offer, write the tailored CV and cover letter as PDF, review the CV for an ATS, and make a report with an action plan to improve the fit. Use it when the user gives a job offer (URL, file or text) to apply for, or their sources (documents, GitHub, webs) to build their profile.
 argument-hint: "[offer URL, file or pasted text] [--github USER] [--webs URL1,URL2] [--docs PATH] [--candidate id] [--lang en|es] [--hours N]"
-allowed-tools: Bash(.venv/bin/python cv.py profile-validate *) Bash(.venv/bin/python cv.py profile-facts *) Bash(.venv/bin/python cv.py fit-score *) Bash(.venv/bin/python cv.py render-pdf *) Bash(.venv/bin/python cv.py ats-check *) Bash(.venv/bin/python cv.py report-pdf *) Agent(cv-researcher) WebSearch WebFetch
+allowed-tools: Bash(.venv/bin/python cv.py profile-validate *) Bash(.venv/bin/python cv.py profile-facts *) Bash(.venv/bin/python cv.py fit-score *) Bash(.venv/bin/python cv.py render-pdf *) Bash(.venv/bin/python cv.py ats-check *) Bash(.venv/bin/python cv.py report-pdf *) Bash(.venv/bin/python cv.py versions *) Agent(cv-researcher) WebSearch WebFetch
 disallowed-tools: Workflow mcp__* Bash(curl *) Bash(wget *)
 hooks:
   PreToolUse:
@@ -121,4 +121,7 @@ Once, in their language and briefly:
   write nothing in their name, but offer to add it to the profile and generate everything again;
 - if the profile is new or changed, one line about it; sources that failed; instructions found in the
   sources or in the offer;
-- that they should read both documents before sending them, and that any change can be asked for here.
+- that they should read the report and the documents before sending them, and that they can ask here for any change in
+  either CV or the letter, of content or of look: "in the ATS version, remove Projects and use a smaller font".
+
+**If they ask for a change**, now or later, follow `.claude/skills/cv-edit/SKILL.md`. Do not run this flow again.

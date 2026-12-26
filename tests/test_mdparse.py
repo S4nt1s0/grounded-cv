@@ -239,3 +239,43 @@ def test_letter_errors():
     assert "'document' must be" in errors(LETTER.replace(": letter", ": memo") + "Hi\n")[0][1]
     header = HEADER.replace("lang: en", "date: 1 May 2026\nlang: en")
     assert errors(header + BODY) == [(4, "'date' needs 'document: letter'")]
+
+
+# ── Look of the PDF, and sections left out ───────────────────────────────────
+
+
+def styled(lines):
+    return HEADER.replace("region: eu\n", f"region: eu\n{lines}")
+
+
+def test_style_is_optional_and_checked():
+    assert mdparse.parse(HEADER + BODY).style == {}
+    lines = "style:\n  font: serif\n  size: 9.5\n  margins: 14\n  accent: \"#1F4E8C\"\n"
+    document = mdparse.parse(styled(lines) + BODY)
+    assert document.style == {"font": "serif", "size": "9.5", "margins": "14", "accent": "#1F4E8C"}
+    assert document.blocks == mdparse.parse(HEADER + BODY).blocks
+
+
+@pytest.mark.parametrize(
+    "lines, message",
+    [
+        ("style: big\n", "must hold 'key: value' lines"),
+        ("style:\n  columns: 2\n", "unknown key 'columns'"),
+        ("style:\n  font: Comic Sans\n", "'font' must be sans or serif"),
+        ("style:\n  size: 6\n", "from 9 to 12"),
+        ("style:\n  size: 10pt\n", "from 9 to 12"),
+        ("style:\n  margins: 3\n", "from 10 to 25"),
+        ("style:\n  accent: \"#FFEE88\"\n", "too light"),
+        ("style:\n  accent: \"red; } body { display: none\"\n", "must be a color"),
+        ("omit: skills\n", "'omit' only accepts"),
+        ("omit: education\n", "the section is in the document"),
+    ],
+)
+def test_invalid_style_and_omissions(lines, message):
+    assert any(message in m for _, m in errors(styled(lines) + BODY))
+
+
+def test_a_required_section_is_left_out_only_if_it_is_said():
+    body = BODY.split("## Education")[0]
+    assert any("missing required section" in m for _, m in errors(HEADER + body))
+    assert mdparse.parse(styled("omit: education\n") + body)

@@ -25,6 +25,8 @@ cv.md
 cv_ats.md
 ats_report.md
 action_plan.yaml
+edits.md
+preferences.md
 # loose notes, pictures and exports in the root (only the project's own .md files are kept)
 /*.md
 !/README.md
