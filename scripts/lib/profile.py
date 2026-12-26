@@ -155,68 +155,38 @@ def _is_target(target: str) -> bool:
     return _is_entry_target(entry) and name in _ENTRY_FIELDS
 
 
-class _Reader:
-    """Turns the YAML nodes into facts, collecting every format problem with its line."""
+class YamlReader:
+    """Strict reading of a YAML file, collecting every format problem with its line."""
 
     def __init__(self, text: str):
         self.text = unicodedata.normalize("NFC", text.replace("\r\n", "\n").replace("\r", "\n"))
         self.problems: list[Problem] = []
-        self.profile = Profile()
-        self.ids: set[str] = set()
 
     def error(self, line: int, message: str) -> None:
         self.problems.append(Problem(line, message))
 
-    def run(self) -> Profile:
+    def root(self) -> yaml.Node | None:
+        """The top node, or None if there were problems."""
         for number, line in enumerate(self.text.split("\n"), 1):
             if code := hidden_character(line):
                 self.error(number, f"control or invisible character {code}; remove it")
         if self.problems:
-            return self.profile
+            return None
         try:
             for index, message in lossy_yaml(self.text):
                 self.error(index + 1, message)
             if self.problems:  # aliases could make the nodes recursive
-                return self.profile
+                return None
             root = yaml.compose(self.text, Loader=yaml.SafeLoader)
         except yaml.YAMLError as exc:
             mark = getattr(exc, "problem_mark", None)
             problem = getattr(exc, "problem", None) or "cannot be read"
             self.error(mark.line + 1 if mark else 1, f"invalid YAML: {problem}")
-            return self.profile
+            return None
         if root is None:
             self.error(1, "the file is empty")
-            return self.profile
-
-        top = self._mapping(root, TOP_REQUIRED, TOP_OPTIONAL)
-        if node := top.get("schema_version"):
-            if self._scalar("schema_version", node) not in (SCHEMA_VERSION, None):
-                self.error(self._line(node), f"'schema_version' must be {SCHEMA_VERSION}")
-        for node in self._list("built_from", top.get("built_from")):
-            value = self._scalar("built_from", node)
-            if value and not _FILE_RE.fullmatch(value):
-                self.error(self._line(node), f"invalid file {value!r}; write <file>@<hash8>")
-            elif value:
-                self.profile.built_from.append((value, self._line(node)))
-        if "contact" in top:
-            self._contact(top["contact"])
-        for key in ("headline", "summary"):
-            if key in top:
-                self._single(key, key, top[key])
-        for section in ENTRIES:
-            for node in self._list(section, top.get(section)):
-                self._entry(section, node)
-        for node in self._list("skills", top.get("skills")):
-            fields = self._mapping(node, ("category", "items"))
-            if "category" in fields:
-                self._scalar("category", fields["category"])
-            for item in self._list("items", fields.get("items")):
-                self._item("skills", "skills", item, ("name",), ("level",))
-        for node in self._list("conflicts", top.get("conflicts")):
-            self._conflict(node)
-        for node in self._list("user_decisions", top.get("user_decisions")):
-            self._decision(node)
-        return self.profile
+            return None
+        return root
 
     # ── Nodes ────────────────────────────────────────────────────────────────
 
@@ -262,6 +232,49 @@ class _Reader:
         else:
             return " ".join(node.value.split())
         return None
+
+
+class _Reader(YamlReader):
+    """Turns the YAML nodes of a profile into facts."""
+
+    def __init__(self, text: str):
+        super().__init__(text)
+        self.profile = Profile()
+        self.ids: set[str] = set()
+
+    def run(self) -> Profile:
+        root = self.root()
+        if root is None:
+            return self.profile
+        top = self._mapping(root, TOP_REQUIRED, TOP_OPTIONAL)
+        if node := top.get("schema_version"):
+            if self._scalar("schema_version", node) not in (SCHEMA_VERSION, None):
+                self.error(self._line(node), f"'schema_version' must be {SCHEMA_VERSION}")
+        for node in self._list("built_from", top.get("built_from")):
+            value = self._scalar("built_from", node)
+            if value and not _FILE_RE.fullmatch(value):
+                self.error(self._line(node), f"invalid file {value!r}; write <file>@<hash8>")
+            elif value:
+                self.profile.built_from.append((value, self._line(node)))
+        if "contact" in top:
+            self._contact(top["contact"])
+        for key in ("headline", "summary"):
+            if key in top:
+                self._single(key, key, top[key])
+        for section in ENTRIES:
+            for node in self._list(section, top.get(section)):
+                self._entry(section, node)
+        for node in self._list("skills", top.get("skills")):
+            fields = self._mapping(node, ("category", "items"))
+            if "category" in fields:
+                self._scalar("category", fields["category"])
+            for item in self._list("items", fields.get("items")):
+                self._item("skills", "skills", item, ("name",), ("level",))
+        for node in self._list("conflicts", top.get("conflicts")):
+            self._conflict(node)
+        for node in self._list("user_decisions", top.get("user_decisions")):
+            self._decision(node)
+        return self.profile
 
     def _field(self, key: str, node: yaml.Node) -> str | None:
         """Read a value and check the format its name calls for."""
@@ -429,6 +442,12 @@ class _Reader:
 def parse(text: str) -> tuple[Profile, list[Problem]]:
     reader = _Reader(text)
     return reader.run(), reader.problems
+
+
+def load(directory: Path) -> tuple[Profile, str]:
+    """Read the accepted profile. Returns it with its hash8; validate() is what checks it."""
+    text = _read(directory / PROFILE)
+    return parse(text)[0], io.sha256(text)[:8]
 
 
 # ── Provenance ───────────────────────────────────────────────────────────────

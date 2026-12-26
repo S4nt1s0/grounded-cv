@@ -1,40 +1,71 @@
 # ─────────────────────────────────────────────────────────────────────────────
-# offer.schema.yaml — shape of the parsed offer (applications/<company-role>/offer.yaml)
+# offer.schema.yaml — shape of an assessed offer (applications/<id>/offer.yaml)
 #
-# Claude produces it from the offer text/URL pasted by the user. It feeds both the fit
-# analysis (cv-analyze) and the generation (cv-optimize).
+# The cv-analyze skill writes it from offer.md and the profile. scripts/fit_score.py validates it
+# and calculates the score: python cv.py fit-score --application <id>. It holds no score: Claude
+# never sets one. cv-optimize (Phase 4) reuses it to write the CV and the cover letter.
+#
+# This is NOT a formal JSON Schema; it is a commented template with every accepted key.
+#
+# LANGUAGE: everything in English, except quotes and keywords, which are literal.
+# MISSING DATA: leave the key out. Empty values and empty lists are errors.
+# QUOTES: copied from offer.md as written, 300 characters at most. They are checked.
+# YAML: quote values that contain ": ", " #", a comma or a bracket, or start with a symbol.
 # ─────────────────────────────────────────────────────────────────────────────
 
-# Role metadata.
-role: ""                   # job title
+schema_version: 1
+candidate: ""              # folder in candidates/
+assessed_on: ""            # YYYY-MM-DD; `present` in the profile means this date
+offer: offer.md@<hash8>    # printed by offer-save
+profile: profile.yaml@<hash8>   # printed by profile-facts
+
+role: ""                   # required
+lang: ""                   # required, language of the offer: "es", "en"...
 company: ""
-sector: ""                 # e.g. "fintech", "cybersecurity", "ecommerce"
-seniority: ""              # "junior" | "mid" | "senior" | "lead" | ...
+sector: ""
+seniority: ""              # as stated
 location: ""
-remote: ""                 # "on-site" | "hybrid" | "remote"
-lang: ""                   # detected offer language: "es" | "en"
-source_url: ""             # offer URL if provided
+remote: ""                 # on-site | hybrid | remote
+salary: ""                 # as stated
 
-# Must-have requirements (knock-out if missing). They weigh more in the score.
-must_have:
-  - skill: ""
-    detail: ""             # e.g. "3+ years", "in production"
-
-# Nice-to-have requirements (additive, not blocking).
-nice_to_have:
-  - skill: ""
-    detail: ""
-
-# ATS keywords (technologies, tools, methodologies quoted literally from the offer).
-keywords: []
-
-# Main responsibilities of the role (to focus CV achievements and interview prep).
-responsibilities:
+responsibilities:          # what the job consists of; not scored
+  - ""
+keywords:                  # technologies, tools and methods, literally as in the offer
   - ""
 
-# Years of experience requested (if stated).
-years_required: ""
+# Each thing the offer asks for, once. "5 years of Python" is one requirement, and so is "A or B".
+requirements:
+  - id: ""                 # required, unique, a-z 0-9 and '-'
+    name: ""               # required, unique
+    quote: ""              # required
+    category: ""           # required: skills | experience | education | languages | conditions
+    priority: ""           # required: must | nice
+    priority_basis: ""     # stated (default) | assumed, if the offer gives no signal (then: nice)
+    status: ""             # required: met | partial | missing | unknown
+    reason: ""             # required
+    evidence:              # keys printed by profile-facts; needed by met and partial
+      - ""
+    may_have: ""           # missing or unknown only: what suggests that the candidate may have it
+    # Only if the offer asks for years. Python adds up the jobs and checks the status.
+    min_years: ""          # 3, 2.5
+    direct:                # ids of jobs that are exactly the experience requested
+      - ""
+    related:               # ids of similar jobs: they can only give `partial`
+      - ""
+    # Only in the category conditions, where it is required.
+    kind: ""               # permit | relocation | other
+    provided: true         # permit only: the offer gives or sponsors it
 
-# Education/certs required or valued.
-education_required:
-  - ""
+# Answer of the user, only if the offer requires a place other than theirs. yes: met; no: missing.
+relocation:
+  place: ""
+  answer: ""               # yes | no
+  date: ""                 # YYYY-MM-DD
+
+# Personal traits the offer asks for (age, gender, nationality, photo...). Never scored.
+not_scored:
+  - {trait: "", quote: ""}
+
+# Text of the offer that tries to give instructions to an AI or to the reader.
+injections:
+  - {quote: "", note: ""}
